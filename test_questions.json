@@ -1,0 +1,420 @@
+{
+  "meta": {
+    "proje": "YBS Bitirme Tezi - MCP Destekli Self-Healing Text-to-SQL İş Zekası Motoru",
+    "veritabani": "kobi_satis.db",
+    "tablolar": ["Musteriler", "Kategoriler", "Urunler", "Siparisler", "SiparisDetay"],
+    "toplam_soru": 50,
+    "seviyeler": {
+      "Kolay": 18,
+      "Orta": 18,
+      "Zor": 14
+    },
+    "metrik": "Execution Accuracy (1 = doğru sonuç, 0 = hatalı sonuç)"
+  },
+  "sorular": [
+
+    {
+      "id": 1,
+      "seviye": "Kolay",
+      "hedef_kitle": "Operasyonel",
+      "kategori": "Müşteri Sorgulama",
+      "soru": "Sistemde toplam kaç müşteri kayıtlı?",
+      "sql": "SELECT COUNT(*) AS toplam_musteri FROM Musteriler;"
+    },
+    {
+      "id": 2,
+      "seviye": "Kolay",
+      "hedef_kitle": "Operasyonel",
+      "kategori": "Müşteri Sorgulama",
+      "soru": "Kaç tane kurumsal müşterimiz var?",
+      "sql": "SELECT COUNT(*) AS kurumsal_musteri_sayisi FROM Musteriler WHERE MusteriTipi = 'Kurumsal';"
+    },
+    {
+      "id": 3,
+      "seviye": "Kolay",
+      "hedef_kitle": "Operasyonel",
+      "kategori": "Ürün & Stok",
+      "soru": "Sistemde kaç farklı ürün var?",
+      "sql": "SELECT COUNT(*) AS toplam_urun FROM Urunler WHERE AktifMi = 1;"
+    },
+    {
+      "id": 4,
+      "seviye": "Kolay",
+      "hedef_kitle": "Operasyonel",
+      "kategori": "Ürün & Stok",
+      "soru": "Kaç farklı ürün kategorimiz bulunuyor?",
+      "sql": "SELECT COUNT(*) AS kategori_sayisi FROM Kategoriler;"
+    },
+    {
+      "id": 5,
+      "seviye": "Kolay",
+      "hedef_kitle": "Operasyonel",
+      "kategori": "Sipariş Sorgulama",
+      "soru": "Toplam kaç sipariş verilmiş?",
+      "sql": "SELECT COUNT(*) AS toplam_siparis FROM Siparisler;"
+    },
+    {
+      "id": 6,
+      "seviye": "Kolay",
+      "hedef_kitle": "Operasyonel",
+      "kategori": "Sipariş Sorgulama",
+      "soru": "Şu an kaç sipariş 'Beklemede' durumunda?",
+      "sql": "SELECT COUNT(*) AS bekleyen_siparis FROM Siparisler WHERE Durum = 'Beklemede';"
+    },
+    {
+      "id": 7,
+      "seviye": "Kolay",
+      "hedef_kitle": "Operasyonel",
+      "kategori": "Sipariş Sorgulama",
+      "soru": "Kaç sipariş iptal edilmiş?",
+      "sql": "SELECT COUNT(*) AS iptal_siparis FROM Siparisler WHERE Durum = 'İptal';"
+    },
+    {
+      "id": 8,
+      "seviye": "Kolay",
+      "hedef_kitle": "Operasyonel",
+      "kategori": "Ürün & Stok",
+      "soru": "En pahalı ürünümüz hangisi ve fiyatı nedir?",
+      "sql": "SELECT UrunAdi, BirimFiyat FROM Urunler ORDER BY BirimFiyat DESC LIMIT 1;"
+    },
+    {
+      "id": 9,
+      "seviye": "Kolay",
+      "hedef_kitle": "Operasyonel",
+      "kategori": "Ürün & Stok",
+      "soru": "En ucuz ürünümüz hangisi?",
+      "sql": "SELECT UrunAdi, BirimFiyat FROM Urunler WHERE AktifMi = 1 ORDER BY BirimFiyat ASC LIMIT 1;"
+    },
+    {
+      "id": 10,
+      "seviye": "Kolay",
+      "hedef_kitle": "Operasyonel",
+      "kategori": "Ürün & Stok",
+      "soru": "Stok miktarı 20'nin altında olan ürünleri listele.",
+      "sql": "SELECT UrunAdi, StokMiktari, Marka FROM Urunler WHERE StokMiktari < 20 AND AktifMi = 1 ORDER BY StokMiktari ASC;"
+    },
+    {
+      "id": 11,
+      "seviye": "Kolay",
+      "hedef_kitle": "Operasyonel",
+      "kategori": "Müşteri Sorgulama",
+      "soru": "İstanbul'da kaç müşterimiz var?",
+      "sql": "SELECT COUNT(*) AS istanbul_musteri FROM Musteriler WHERE Sehir = 'İstanbul';"
+    },
+    {
+      "id": 12,
+      "seviye": "Kolay",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Sipariş Sorgulama",
+      "soru": "Ortalama sipariş tutarı nedir?",
+      "sql": "SELECT ROUND(AVG(ToplamTutar), 2) AS ortalama_siparis_tutari FROM Siparisler WHERE Durum != 'İptal';"
+    },
+    {
+      "id": 13,
+      "seviye": "Kolay",
+      "hedef_kitle": "Operasyonel",
+      "kategori": "Ürün & Stok",
+      "soru": "Elektronik kategorisindeki ürünleri listele.",
+      "sql": "SELECT u.UrunAdi, u.BirimFiyat, u.StokMiktari FROM Urunler u JOIN Kategoriler k ON u.KategoriID = k.KategoriID WHERE k.KategoriAdi = 'Elektronik' AND u.AktifMi = 1;"
+    },
+    {
+      "id": 14,
+      "seviye": "Kolay",
+      "hedef_kitle": "Operasyonel",
+      "kategori": "Sipariş Sorgulama",
+      "soru": "Kargo yolunda olan siparişleri listele.",
+      "sql": "SELECT SiparisID, MusteriID, SiparisTarihi, ToplamTutar FROM Siparisler WHERE Durum = 'Kargoda' ORDER BY SiparisTarihi DESC;"
+    },
+    {
+      "id": 15,
+      "seviye": "Kolay",
+      "hedef_kitle": "Operasyonel",
+      "kategori": "Müşteri Sorgulama",
+      "soru": "Marmara bölgesindeki müşterileri listele.",
+      "sql": "SELECT Ad, Soyad, Sehir, MusteriTipi FROM Musteriler WHERE Bolge = 'Marmara' ORDER BY Soyad;"
+    },
+    {
+      "id": 16,
+      "seviye": "Kolay",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Ödeme Analizi",
+      "soru": "Kredi kartıyla yapılan sipariş sayısı kaçtır?",
+      "sql": "SELECT COUNT(*) AS kredi_karti_siparis FROM Siparisler WHERE OdemeTipi = 'Kredi Kartı';"
+    },
+    {
+      "id": 17,
+      "seviye": "Kolay",
+      "hedef_kitle": "Operasyonel",
+      "kategori": "Ürün & Stok",
+      "soru": "Nike markasına ait ürünleri göster.",
+      "sql": "SELECT UrunAdi, BirimFiyat, StokMiktari FROM Urunler WHERE Marka = 'Nike' AND AktifMi = 1;"
+    },
+    {
+      "id": 18,
+      "seviye": "Kolay",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Finansal",
+      "soru": "İptal edilmeyen siparişlerin toplam tutarı ne kadardır?",
+      "sql": "SELECT ROUND(SUM(ToplamTutar), 2) AS toplam_ciro FROM Siparisler WHERE Durum != 'İptal';"
+    },
+
+    {
+      "id": 19,
+      "seviye": "Orta",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Kategori Analizi",
+      "soru": "Her kategorideki toplam satış cirosu nedir? Yüksekten düşüğe sırala.",
+      "sql": "SELECT k.KategoriAdi, ROUND(SUM(sd.SatirToplami), 2) AS toplam_ciro FROM SiparisDetay sd JOIN Urunler u ON sd.UrunID = u.UrunID JOIN Kategoriler k ON u.KategoriID = k.KategoriID JOIN Siparisler s ON sd.SiparisID = s.SiparisID WHERE s.Durum != 'İptal' GROUP BY k.KategoriAdi ORDER BY toplam_ciro DESC;"
+    },
+    {
+      "id": 20,
+      "seviye": "Orta",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Müşteri Analizi",
+      "soru": "En fazla harcama yapan ilk 10 müşteriyi listele.",
+      "sql": "SELECT m.Ad, m.Soyad, m.Sehir, ROUND(SUM(s.ToplamTutar), 2) AS toplam_harcama FROM Musteriler m JOIN Siparisler s ON m.MusteriID = s.MusteriID WHERE s.Durum != 'İptal' GROUP BY m.MusteriID ORDER BY toplam_harcama DESC LIMIT 10;"
+    },
+    {
+      "id": 21,
+      "seviye": "Orta",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Ürün Performansı",
+      "soru": "En çok satan (adet bazında) ilk 10 ürünü listele.",
+      "sql": "SELECT u.UrunAdi, k.KategoriAdi, SUM(sd.Adet) AS toplam_satis_adedi FROM SiparisDetay sd JOIN Urunler u ON sd.UrunID = u.UrunID JOIN Kategoriler k ON u.KategoriID = k.KategoriID JOIN Siparisler s ON sd.SiparisID = s.SiparisID WHERE s.Durum != 'İptal' GROUP BY u.UrunID ORDER BY toplam_satis_adedi DESC LIMIT 10;"
+    },
+    {
+      "id": 22,
+      "seviye": "Orta",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Bölgesel Analiz",
+      "soru": "Bölgelere göre toplam sipariş sayısı ve cirosu nedir?",
+      "sql": "SELECT m.Bolge, COUNT(s.SiparisID) AS siparis_sayisi, ROUND(SUM(s.ToplamTutar), 2) AS toplam_ciro FROM Siparisler s JOIN Musteriler m ON s.MusteriID = m.MusteriID WHERE s.Durum != 'İptal' GROUP BY m.Bolge ORDER BY toplam_ciro DESC;"
+    },
+    {
+      "id": 23,
+      "seviye": "Orta",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Ödeme Analizi",
+      "soru": "Ödeme tipine göre sipariş sayısı ve toplam ciro dağılımı nasıldır?",
+      "sql": "SELECT OdemeTipi, COUNT(*) AS siparis_sayisi, ROUND(SUM(ToplamTutar), 2) AS toplam_tutar FROM Siparisler WHERE Durum != 'İptal' GROUP BY OdemeTipi ORDER BY toplam_tutar DESC;"
+    },
+    {
+      "id": 24,
+      "seviye": "Orta",
+      "hedef_kitle": "Operasyonel",
+      "kategori": "Stok Yönetimi",
+      "soru": "Her kategorideki ortalama stok miktarı nedir?",
+      "sql": "SELECT k.KategoriAdi, ROUND(AVG(u.StokMiktari), 1) AS ortalama_stok FROM Urunler u JOIN Kategoriler k ON u.KategoriID = k.KategoriID WHERE u.AktifMi = 1 GROUP BY k.KategoriAdi ORDER BY ortalama_stok ASC;"
+    },
+    {
+      "id": 25,
+      "seviye": "Orta",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Finansal",
+      "soru": "2024 yılında aylık bazda toplam ciro nasıl seyretmiş?",
+      "sql": "SELECT strftime('%Y-%m', SiparisTarihi) AS ay, COUNT(*) AS siparis_sayisi, ROUND(SUM(ToplamTutar), 2) AS aylik_ciro FROM Siparisler WHERE strftime('%Y', SiparisTarihi) = '2024' AND Durum != 'İptal' GROUP BY ay ORDER BY ay;"
+    },
+    {
+      "id": 26,
+      "seviye": "Orta",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Müşteri Analizi",
+      "soru": "Bireysel ve kurumsal müşterilerin ortalama harcaması ne kadar?",
+      "sql": "SELECT m.MusteriTipi, ROUND(AVG(siparis_toplam.toplam), 2) AS ortalama_harcama FROM Musteriler m JOIN (SELECT MusteriID, SUM(ToplamTutar) AS toplam FROM Siparisler WHERE Durum != 'İptal' GROUP BY MusteriID) AS siparis_toplam ON m.MusteriID = siparis_toplam.MusteriID GROUP BY m.MusteriTipi;"
+    },
+    {
+      "id": 27,
+      "seviye": "Orta",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Sipariş Analizi",
+      "soru": "Sipariş durumlarına göre dağılım (sayı ve yüzde) nedir?",
+      "sql": "SELECT Durum, COUNT(*) AS siparis_sayisi, ROUND(COUNT(*) * 100.0 / (SELECT COUNT(*) FROM Siparisler), 2) AS yuzde FROM Siparisler GROUP BY Durum ORDER BY siparis_sayisi DESC;"
+    },
+    {
+      "id": 28,
+      "seviye": "Orta",
+      "hedef_kitle": "Operasyonel",
+      "kategori": "Sipariş Sorgulama",
+      "soru": "En yüksek tutarlı 5 siparişi ve müşteri bilgilerini göster.",
+      "sql": "SELECT s.SiparisID, m.Ad, m.Soyad, m.Sehir, s.SiparisTarihi, s.ToplamTutar FROM Siparisler s JOIN Musteriler m ON s.MusteriID = m.MusteriID WHERE s.Durum != 'İptal' ORDER BY s.ToplamTutar DESC LIMIT 5;"
+    },
+    {
+      "id": 29,
+      "seviye": "Orta",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Ürün Performansı",
+      "soru": "Ciro bazında en düşük performans gösteren 5 ürünü listele.",
+      "sql": "SELECT u.UrunAdi, k.KategoriAdi, ROUND(SUM(sd.SatirToplami), 2) AS toplam_ciro FROM SiparisDetay sd JOIN Urunler u ON sd.UrunID = u.UrunID JOIN Kategoriler k ON u.KategoriID = k.KategoriID JOIN Siparisler s ON sd.SiparisID = s.SiparisID WHERE s.Durum != 'İptal' GROUP BY u.UrunID ORDER BY toplam_ciro ASC LIMIT 5;"
+    },
+    {
+      "id": 30,
+      "seviye": "Orta",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Müşteri Analizi",
+      "soru": "Şehirlere göre müşteri sayısı dağılımı nedir? En fazla müşterisi olan 5 şehri göster.",
+      "sql": "SELECT Sehir, COUNT(*) AS musteri_sayisi FROM Musteriler GROUP BY Sehir ORDER BY musteri_sayisi DESC LIMIT 5;"
+    },
+    {
+      "id": 31,
+      "seviye": "Orta",
+      "hedef_kitle": "Operasyonel",
+      "kategori": "Stok Yönetimi",
+      "soru": "Stok miktarı 50'nin altında olan elektronik ürünleri göster.",
+      "sql": "SELECT u.UrunAdi, u.Marka, u.StokMiktari, u.BirimFiyat FROM Urunler u JOIN Kategoriler k ON u.KategoriID = k.KategoriID WHERE k.KategoriAdi = 'Elektronik' AND u.StokMiktari < 50 AND u.AktifMi = 1 ORDER BY u.StokMiktari ASC;"
+    },
+    {
+      "id": 32,
+      "seviye": "Orta",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "İndirim Analizi",
+      "soru": "Ortalama indirim oranı en yüksek olan 5 ürün hangisi?",
+      "sql": "SELECT u.UrunAdi, k.KategoriAdi, ROUND(AVG(sd.IndirimOrani) * 100, 2) AS ortalama_indirim_yuzdesi FROM SiparisDetay sd JOIN Urunler u ON sd.UrunID = u.UrunID JOIN Kategoriler k ON u.KategoriID = k.KategoriID GROUP BY u.UrunID ORDER BY ortalama_indirim_yuzdesi DESC LIMIT 5;"
+    },
+    {
+      "id": 33,
+      "seviye": "Orta",
+      "hedef_kitle": "Operasyonel",
+      "kategori": "Sipariş Sorgulama",
+      "soru": "Son 3 ayda (2025 Q1) verilen siparişleri listele.",
+      "sql": "SELECT SiparisID, MusteriID, SiparisTarihi, Durum, ToplamTutar FROM Siparisler WHERE SiparisTarihi >= '2025-01-01' AND SiparisTarihi <= '2025-03-31' ORDER BY SiparisTarihi DESC;"
+    },
+    {
+      "id": 34,
+      "seviye": "Orta",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Sipariş Analizi",
+      "soru": "Her müşterinin toplam sipariş sayısı ve ortalama sipariş tutarı nedir? Sadece 3 veya daha fazla sipariş verenleri göster.",
+      "sql": "SELECT m.Ad, m.Soyad, COUNT(s.SiparisID) AS siparis_sayisi, ROUND(AVG(s.ToplamTutar), 2) AS ortalama_tutar FROM Musteriler m JOIN Siparisler s ON m.MusteriID = s.MusteriID WHERE s.Durum != 'İptal' GROUP BY m.MusteriID HAVING COUNT(s.SiparisID) >= 3 ORDER BY siparis_sayisi DESC;"
+    },
+    {
+      "id": 35,
+      "seviye": "Orta",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Finansal",
+      "soru": "Yıllık bazda toplam ciro ve sipariş sayısı nasıl değişmiş?",
+      "sql": "SELECT strftime('%Y', SiparisTarihi) AS yil, COUNT(*) AS siparis_sayisi, ROUND(SUM(ToplamTutar), 2) AS yillik_ciro FROM Siparisler WHERE Durum != 'İptal' GROUP BY yil ORDER BY yil;"
+    },
+    {
+      "id": 36,
+      "seviye": "Orta",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Kategori Analizi",
+      "soru": "Giyim & Tekstil kategorisinde en çok satan markalar hangileri?",
+      "sql": "SELECT u.Marka, SUM(sd.Adet) AS toplam_adet, ROUND(SUM(sd.SatirToplami), 2) AS toplam_ciro FROM SiparisDetay sd JOIN Urunler u ON sd.UrunID = u.UrunID JOIN Kategoriler k ON u.KategoriID = k.KategoriID JOIN Siparisler s ON sd.SiparisID = s.SiparisID WHERE k.KategoriAdi = 'Giyim & Tekstil' AND s.Durum != 'İptal' GROUP BY u.Marka ORDER BY toplam_ciro DESC;"
+    },
+
+    {
+      "id": 37,
+      "seviye": "Zor",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Müşteri Segmentasyonu",
+      "soru": "RFM analizi için: Her müşterinin son sipariş tarihi, sipariş sıklığı ve toplam harcamasını hesapla.",
+      "sql": "SELECT m.MusteriID, m.Ad, m.Soyad, m.MusteriTipi, MAX(s.SiparisTarihi) AS son_siparis_tarihi, COUNT(s.SiparisID) AS siparis_frekansi, ROUND(SUM(s.ToplamTutar), 2) AS toplam_harcama, ROUND(AVG(s.ToplamTutar), 2) AS ortalama_siparis_degeri FROM Musteriler m JOIN Siparisler s ON m.MusteriID = s.MusteriID WHERE s.Durum != 'İptal' GROUP BY m.MusteriID ORDER BY toplam_harcama DESC;"
+    },
+    {
+      "id": 38,
+      "seviye": "Zor",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Finansal",
+      "soru": "Her kategori için aylık kümülatif (birikimli) ciro 2024 yılı boyunca nasıl seyretmiş?",
+      "sql": "SELECT k.KategoriAdi, strftime('%Y-%m', s.SiparisTarihi) AS ay, ROUND(SUM(sd.SatirToplami), 2) AS aylik_ciro, ROUND(SUM(SUM(sd.SatirToplami)) OVER (PARTITION BY k.KategoriAdi ORDER BY strftime('%Y-%m', s.SiparisTarihi)), 2) AS kumulatif_ciro FROM SiparisDetay sd JOIN Urunler u ON sd.UrunID = u.UrunID JOIN Kategoriler k ON u.KategoriID = k.KategoriID JOIN Siparisler s ON sd.SiparisID = s.SiparisID WHERE strftime('%Y', s.SiparisTarihi) = '2024' AND s.Durum != 'İptal' GROUP BY k.KategoriAdi, ay ORDER BY k.KategoriAdi, ay;"
+    },
+    {
+      "id": 39,
+      "seviye": "Zor",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Ürün Performansı",
+      "soru": "Her ürün için toplam satış geliri, toplam satış adedi ve ortalama birim fiyat ile birlikte toplam indirim tutarını hesapla.",
+      "sql": "SELECT u.UrunAdi, k.KategoriAdi, u.Marka, SUM(sd.Adet) AS toplam_adet, ROUND(SUM(sd.SatirToplami), 2) AS net_ciro, ROUND(AVG(sd.BirimFiyat), 2) AS ortalama_birim_fiyat, ROUND(SUM(sd.Adet * sd.BirimFiyat * sd.IndirimOrani), 2) AS toplam_indirim_tutari FROM SiparisDetay sd JOIN Urunler u ON sd.UrunID = u.UrunID JOIN Kategoriler k ON u.KategoriID = k.KategoriID JOIN Siparisler s ON sd.SiparisID = s.SiparisID WHERE s.Durum != 'İptal' GROUP BY u.UrunID ORDER BY net_ciro DESC;"
+    },
+    {
+      "id": 40,
+      "seviye": "Zor",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Müşteri Analizi",
+      "soru": "Hiç sipariş vermemiş (kayıtlı ama pasif) müşterileri listele.",
+      "sql": "SELECT m.MusteriID, m.Ad, m.Soyad, m.Sehir, m.KayitTarihi, m.MusteriTipi FROM Musteriler m LEFT JOIN Siparisler s ON m.MusteriID = s.MusteriID WHERE s.SiparisID IS NULL ORDER BY m.KayitTarihi;"
+    },
+    {
+      "id": 41,
+      "seviye": "Zor",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Bölgesel Analiz",
+      "soru": "Her bölgedeki en çok satan ürün kategori bazında nedir?",
+      "sql": "SELECT bolge_kategori.Bolge, bolge_kategori.KategoriAdi, bolge_kategori.toplam_ciro FROM (SELECT m.Bolge, k.KategoriAdi, ROUND(SUM(sd.SatirToplami), 2) AS toplam_ciro, RANK() OVER (PARTITION BY m.Bolge ORDER BY SUM(sd.SatirToplami) DESC) AS sira FROM SiparisDetay sd JOIN Siparisler s ON sd.SiparisID = s.SiparisID JOIN Musteriler m ON s.MusteriID = m.MusteriID JOIN Urunler u ON sd.UrunID = u.UrunID JOIN Kategoriler k ON u.KategoriID = k.KategoriID WHERE s.Durum != 'İptal' GROUP BY m.Bolge, k.KategoriAdi) AS bolge_kategori WHERE bolge_kategori.sira = 1 ORDER BY toplam_ciro DESC;"
+    },
+    {
+      "id": 42,
+      "seviye": "Zor",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Sipariş Analizi",
+      "soru": "İptal oranı en yüksek olan 3 şehir hangisi?",
+      "sql": "SELECT m.Sehir, COUNT(CASE WHEN s.Durum = 'İptal' THEN 1 END) AS iptal_sayisi, COUNT(s.SiparisID) AS toplam_siparis, ROUND(COUNT(CASE WHEN s.Durum = 'İptal' THEN 1 END) * 100.0 / COUNT(s.SiparisID), 2) AS iptal_orani_yuzde FROM Siparisler s JOIN Musteriler m ON s.MusteriID = m.MusteriID GROUP BY m.Sehir HAVING COUNT(s.SiparisID) >= 5 ORDER BY iptal_orani_yuzde DESC LIMIT 3;"
+    },
+    {
+      "id": 43,
+      "seviye": "Zor",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Müşteri Segmentasyonu",
+      "soru": "Toplam harcamasına göre müşterileri VIP (100.000₺+), Sadık (50.000-100.000₺), Normal (10.000-50.000₺) ve Yeni (<10.000₺) olarak segmentle.",
+      "sql": "SELECT CASE WHEN toplam_harcama >= 100000 THEN 'VIP' WHEN toplam_harcama >= 50000 THEN 'Sadık' WHEN toplam_harcama >= 10000 THEN 'Normal' ELSE 'Yeni' END AS segment, COUNT(*) AS musteri_sayisi, ROUND(AVG(toplam_harcama), 2) AS segment_ortalama_harcama, ROUND(SUM(toplam_harcama), 2) AS segment_toplam_ciro FROM (SELECT m.MusteriID, SUM(s.ToplamTutar) AS toplam_harcama FROM Musteriler m JOIN Siparisler s ON m.MusteriID = s.MusteriID WHERE s.Durum != 'İptal' GROUP BY m.MusteriID) AS musteri_ciro GROUP BY segment ORDER BY segment_toplam_ciro DESC;"
+    },
+    {
+      "id": 44,
+      "seviye": "Zor",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Ürün Performansı",
+      "soru": "Her kategoride satış cirolarına göre ürünleri sıralandığında en iyi performanslı ürünün kategorideki payı nedir?",
+      "sql": "SELECT k.KategoriAdi, u.UrunAdi, ROUND(SUM(sd.SatirToplami), 2) AS urun_ciro, ROUND(SUM(SUM(sd.SatirToplami)) OVER (PARTITION BY k.KategoriID), 2) AS kategori_toplam_ciro, ROUND(SUM(sd.SatirToplami) * 100.0 / SUM(SUM(sd.SatirToplami)) OVER (PARTITION BY k.KategoriID), 2) AS kategori_pay_yuzdesi, RANK() OVER (PARTITION BY k.KategoriID ORDER BY SUM(sd.SatirToplami) DESC) AS kategori_sirasi FROM SiparisDetay sd JOIN Urunler u ON sd.UrunID = u.UrunID JOIN Kategoriler k ON u.KategoriID = k.KategoriID JOIN Siparisler s ON sd.SiparisID = s.SiparisID WHERE s.Durum != 'İptal' GROUP BY u.UrunID ORDER BY k.KategoriAdi, kategori_sirasi;"
+    },
+    {
+      "id": 45,
+      "seviye": "Zor",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Finansal",
+      "soru": "2023 ve 2024 yılları arasında kategori bazlı ciro büyüme oranı nedir?",
+      "sql": "SELECT k.KategoriAdi, ROUND(SUM(CASE WHEN strftime('%Y', s.SiparisTarihi) = '2023' THEN sd.SatirToplami ELSE 0 END), 2) AS ciro_2023, ROUND(SUM(CASE WHEN strftime('%Y', s.SiparisTarihi) = '2024' THEN sd.SatirToplami ELSE 0 END), 2) AS ciro_2024, ROUND((SUM(CASE WHEN strftime('%Y', s.SiparisTarihi) = '2024' THEN sd.SatirToplami ELSE 0 END) - SUM(CASE WHEN strftime('%Y', s.SiparisTarihi) = '2023' THEN sd.SatirToplami ELSE 0 END)) * 100.0 / NULLIF(SUM(CASE WHEN strftime('%Y', s.SiparisTarihi) = '2023' THEN sd.SatirToplami ELSE 0 END), 0), 2) AS buyume_orani_yuzde FROM SiparisDetay sd JOIN Urunler u ON sd.UrunID = u.UrunID JOIN Kategoriler k ON u.KategoriID = k.KategoriID JOIN Siparisler s ON sd.SiparisID = s.SiparisID WHERE s.Durum != 'İptal' GROUP BY k.KategoriAdi ORDER BY buyume_orani_yuzde DESC;"
+    },
+    {
+      "id": 46,
+      "seviye": "Zor",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Sepet Analizi",
+      "soru": "Aynı siparişte en sık birlikte satın alınan ürün çiftleri hangileri? (Market basket benzeri analiz)",
+      "sql": "SELECT u1.UrunAdi AS urun_1, u2.UrunAdi AS urun_2, COUNT(*) AS birlikte_satis_sayisi FROM SiparisDetay sd1 JOIN SiparisDetay sd2 ON sd1.SiparisID = sd2.SiparisID AND sd1.UrunID < sd2.UrunID JOIN Urunler u1 ON sd1.UrunID = u1.UrunID JOIN Urunler u2 ON sd2.UrunID = u2.UrunID JOIN Siparisler s ON sd1.SiparisID = s.SiparisID WHERE s.Durum != 'İptal' GROUP BY sd1.UrunID, sd2.UrunID ORDER BY birlikte_satis_sayisi DESC LIMIT 10;"
+    },
+    {
+      "id": 47,
+      "seviye": "Zor",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Müşteri Analizi",
+      "soru": "Kurumsal müşterilerin kategori bazında harcama dağılımı nedir ve en çok hangi kategoriye harcama yapıyorlar?",
+      "sql": "SELECT k.KategoriAdi, COUNT(DISTINCT s.MusteriID) AS kurumsal_musteri_sayisi, SUM(sd.Adet) AS toplam_adet, ROUND(SUM(sd.SatirToplami), 2) AS toplam_harcama, ROUND(SUM(sd.SatirToplami) * 100.0 / SUM(SUM(sd.SatirToplami)) OVER (), 2) AS genel_pay_yuzdesi FROM SiparisDetay sd JOIN Siparisler s ON sd.SiparisID = s.SiparisID JOIN Musteriler m ON s.MusteriID = m.MusteriID JOIN Urunler u ON sd.UrunID = u.UrunID JOIN Kategoriler k ON u.KategoriID = k.KategoriID WHERE m.MusteriTipi = 'Kurumsal' AND s.Durum != 'İptal' GROUP BY k.KategoriAdi ORDER BY toplam_harcama DESC;"
+    },
+    {
+      "id": 48,
+      "seviye": "Zor",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Sipariş Analizi",
+      "soru": "Sipariş tutarına göre her çeyreklik dilim (Q1, Q2, Q3, Q4) kaç siparişi kapsamakta ve ortalama tutarları nedir?",
+      "sql": "WITH sirali AS (SELECT ToplamTutar, ROW_NUMBER() OVER (ORDER BY ToplamTutar) AS rn, COUNT(*) OVER () AS toplam FROM Siparisler WHERE Durum != 'İptal'), ceyrekliler AS (SELECT MAX(CASE WHEN rn <= toplam * 0.25 THEN ToplamTutar END) AS q1, MAX(CASE WHEN rn <= toplam * 0.50 THEN ToplamTutar END) AS q2, MAX(CASE WHEN rn <= toplam * 0.75 THEN ToplamTutar END) AS q3 FROM sirali) SELECT CASE WHEN s.ToplamTutar <= c.q1 THEN 'Q1 (Alt Dilim)' WHEN s.ToplamTutar <= c.q2 THEN 'Q2 (Alt-Orta)' WHEN s.ToplamTutar <= c.q3 THEN 'Q3 (Üst-Orta)' ELSE 'Q4 (Üst Dilim)' END AS dilim, COUNT(*) AS siparis_sayisi, ROUND(AVG(s.ToplamTutar), 2) AS ortalama_tutar, ROUND(MIN(s.ToplamTutar), 2) AS min_tutar, ROUND(MAX(s.ToplamTutar), 2) AS max_tutar FROM Siparisler s, ceyrekliler c WHERE s.Durum != 'İptal' GROUP BY dilim ORDER BY MIN(s.ToplamTutar);"
+    },
+    {
+      "id": 49,
+      "seviye": "Zor",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Stok & Talep",
+      "soru": "Satış hızına göre stok tükenme süresi (gün) en kısa olan ürünler hangileri? (Kritik stok uyarısı)",
+      "sql": "SELECT u.UrunAdi, k.KategoriAdi, u.StokMiktari, ROUND(SUM(sd.Adet) * 1.0 / MAX(julianday('2025-03-31') - julianday('2023-01-01')), 4) AS gunluk_satis_hizi, CASE WHEN ROUND(SUM(sd.Adet) * 1.0 / MAX(julianday('2025-03-31') - julianday('2023-01-01')), 4) > 0 THEN ROUND(u.StokMiktari / (SUM(sd.Adet) * 1.0 / MAX(julianday('2025-03-31') - julianday('2023-01-01'))), 1) ELSE NULL END AS tahmini_tukenme_gunu FROM Urunler u JOIN SiparisDetay sd ON u.UrunID = sd.UrunID JOIN Siparisler s ON sd.SiparisID = s.SiparisID JOIN Kategoriler k ON u.KategoriID = k.KategoriID WHERE s.Durum != 'İptal' AND u.AktifMi = 1 GROUP BY u.UrunID HAVING tahmini_tukenme_gunu IS NOT NULL ORDER BY tahmini_tukenme_gunu ASC LIMIT 10;"
+    },
+    {
+      "id": 50,
+      "seviye": "Zor",
+      "hedef_kitle": "Taktiksel",
+      "kategori": "Kapsamlı Dashboard",
+      "soru": "Yönetim özet raporu: Her bölge için toplam müşteri, aktif müşteri, toplam sipariş, iptal oranı, toplam ciro ve ortalama sipariş değerini tek sorguda getir.",
+      "sql": "SELECT m.Bolge, COUNT(DISTINCT m.MusteriID) AS toplam_musteri, COUNT(DISTINCT CASE WHEN s.SiparisID IS NOT NULL THEN m.MusteriID END) AS aktif_musteri, COUNT(s.SiparisID) AS toplam_siparis, COUNT(CASE WHEN s.Durum = 'İptal' THEN 1 END) AS iptal_sayisi, ROUND(COUNT(CASE WHEN s.Durum = 'İptal' THEN 1 END) * 100.0 / NULLIF(COUNT(s.SiparisID), 0), 2) AS iptal_orani_yuzde, ROUND(SUM(CASE WHEN s.Durum != 'İptal' THEN s.ToplamTutar ELSE 0 END), 2) AS toplam_ciro, ROUND(AVG(CASE WHEN s.Durum != 'İptal' THEN s.ToplamTutar END), 2) AS ortalama_siparis_degeri FROM Musteriler m LEFT JOIN Siparisler s ON m.MusteriID = s.MusteriID GROUP BY m.Bolge ORDER BY toplam_ciro DESC;"
+    }
+
+  ]
+}
