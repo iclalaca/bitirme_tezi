@@ -82,7 +82,7 @@
       "seviye": "Kolay",
       "hedef_kitle": "Operasyonel",
       "kategori": "Ürün & Stok",
-      "soru": "En ucuz ürünümüz hangisi?",
+      "soru": "En ucuz ürünümüz hangisi ve fiyatı nedir?",
       "sql": "SELECT UrunAdi, BirimFiyat FROM Urunler WHERE AktifMi = 1 ORDER BY BirimFiyat ASC LIMIT 1;"
     },
     {
