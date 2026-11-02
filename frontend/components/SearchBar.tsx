@@ -10,6 +10,7 @@ interface SearchBarProps {
   onChange: (v: string) => void;
   onSubmit: () => void;
   isLoading: boolean;
+  activeDatabaseName: string;
 }
 
 export default function SearchBar({
@@ -17,6 +18,7 @@ export default function SearchBar({
   onChange,
   onSubmit,
   isLoading,
+  activeDatabaseName,
 }: SearchBarProps) {
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -103,7 +105,9 @@ export default function SearchBar({
 
       {/* Helper text */}
       <p className="mt-2 text-xs text-slate-400">
-        ↵ Enter ile sorgula · İpucu: Tarih aralığı ve kategori belirtmek daha doğru sonuç verir
+        ↵ Enter ile sorgula · Sorgular{" "}
+        <span className="font-mono font-medium text-slate-500">{activeDatabaseName}</span>
+        {" "}üzerinde çalışır
       </p>
     </div>
   );

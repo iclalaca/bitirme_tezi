@@ -77,3 +77,14 @@
   font-size: 0.8rem;
   line-height: 1.6;
 }
+
+/* ── History panel ────────────────────────────────────────────────── */
+.history-panel::-webkit-scrollbar {
+  width: 4px;
+}
+.history-panel::-webkit-scrollbar-thumb {
+  @apply bg-slate-200 rounded-full;
+}
+.history-panel::-webkit-scrollbar-thumb:hover {
+  @apply bg-slate-300;
+}

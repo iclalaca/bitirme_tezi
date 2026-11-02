@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="KOBİ İş Zekası">
+  <defs>
+    <linearGradient id="bg" x1="6" y1="2" x2="26" y2="30" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3B82F6"/>
+      <stop offset="1" stop-color="#4338CA"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="8" fill="url(#bg)"/>
+  <rect x="1.15" y="1.15" width="29.7" height="29.7" rx="6.85" fill="none" stroke="#FFFFFF" stroke-opacity="0.22"/>
+  <!-- Database platter -->
+  <ellipse cx="16" cy="8.4" rx="9" ry="2.8" fill="#FFFFFF"/>
+  <!-- Analytics bars -->
+  <rect x="7" y="18.2" width="5" height="7.8" rx="1.45" fill="#FFFFFF"/>
+  <rect x="13.5" y="14.2" width="5" height="11.8" rx="1.45" fill="#FFFFFF"/>
+  <rect x="20" y="10.8" width="5" height="15.2" rx="1.45" fill="#FFFFFF"/>
+  <!-- Live-data accent -->
+  <circle cx="25.4" cy="6.6" r="2.35" fill="#34D399"/>
+</svg>

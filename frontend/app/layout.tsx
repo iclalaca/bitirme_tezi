@@ -7,6 +7,15 @@ export const metadata: Metadata = {
   description:
     "YBS Bitirme Tezi — MCP Destekli Self-Healing Text-to-SQL İş Zekası Motoru. Türkçe doğal dil sorularıyla anlık analitik veri ve karar destek grafikleri.",
   keywords: ["iş zekası", "text-to-sql", "KOBİ", "MCP", "yapay zeka", "karar destek"],
+  applicationName: "KOBİ İş Zekası",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon.svg", type: "image/svg+xml" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: "/apple-icon.png",
+  },
 };
 
 export default function RootLayout({

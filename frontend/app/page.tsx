@@ -6,8 +6,10 @@ import Header from "@/components/Header";
 import SearchBar from "@/components/SearchBar";
 import QuickSuggestions from "@/components/QuickSuggestions";
 import ResultDashboard from "@/components/ResultDashboard";
+import HistoryPanel, { HistoryEntry } from "@/components/HistoryPanel";
 import { MOCK_RESPONSES, MockResponse } from "@/lib/mockData";
-import { Database, ArrowDown } from "lucide-react";
+import { DATABASES, DEFAULT_DATABASE_ID, getDatabaseById } from "@/lib/databases";
+import { Database, ArrowDown, History } from "lucide-react";
 
 // ── Loading skeleton ───────────────────────────────────────────────
 function LoadingSkeleton() {
@@ -106,26 +108,57 @@ export default function HomePage() {
   const [result, setResult]         = useState<MockResponse | null>(null);
   const [activeId, setActiveId]     = useState<string | null>(null);
   const [lastQuery, setLastQuery]   = useState("");
+  const [activeDatabaseId, setActiveDatabaseId] = useState(DEFAULT_DATABASE_ID);
+  const activeDatabase = getDatabaseById(activeDatabaseId);
+
+  // History state
+  const [history, setHistory]               = useState<HistoryEntry[]>([]);
+  const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen]       = useState(false);
+
+  /** Generate a unique ID for each history entry */
+  const genId = () => `h-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+  /** Add an entry to history (newest first) */
+  const addToHistory = useCallback(
+    (queryText: string, mockId: string, response: MockResponse, databaseId: string) => {
+      const entry: HistoryEntry = {
+        id: genId(),
+        query: queryText,
+        mockId,
+        databaseId,
+        result: response,
+        timestamp: new Date(),
+      };
+      setHistory((prev) => [entry, ...prev]);
+      setActiveHistoryId(entry.id);
+    },
+    []
+  );
 
   // Simulate async API call
-  const runQuery = useCallback((mockId: string, displayQuery: string) => {
-    setIsLoading(true);
-    setResult(null);
-    setLastQuery(displayQuery);
-    setActiveId(mockId);
+  const runQuery = useCallback(
+    (mockId: string, displayQuery: string) => {
+      setIsLoading(true);
+      setResult(null);
+      setLastQuery(displayQuery);
+      setActiveId(mockId);
+      setActiveHistoryId(null);
 
-    const delay = 1200 + Math.random() * 600; // 1.2–1.8s simulated latency
-    setTimeout(() => {
-      const response = MOCK_RESPONSES[mockId] ?? MOCK_RESPONSES["generic"];
-      setResult(response);
-      setIsLoading(false);
-    }, delay);
-  }, []);
+      const delay = 1200 + Math.random() * 600;
+      setTimeout(() => {
+        const response = MOCK_RESPONSES[mockId] ?? MOCK_RESPONSES["generic"];
+        setResult(response);
+        setIsLoading(false);
+        addToHistory(displayQuery, mockId, response, activeDatabaseId);
+      }, delay);
+    },
+    [addToHistory, activeDatabaseId]
+  );
 
   // Search bar submit
   const handleSubmit = () => {
     if (!query.trim() || isLoading) return;
-    // Map typed queries to mock responses via keyword matching
     const q = query.toLowerCase();
     let mockId = "generic";
     if (q.includes("satan") || q.includes("ürün") || q.includes("ciro"))        mockId = "top-products";
@@ -143,78 +176,124 @@ export default function HomePage() {
     runQuery(id, label);
   };
 
+  // History: restore a past result
+  const handleHistorySelect = (entry: HistoryEntry) => {
+    setResult(entry.result);
+    setLastQuery(entry.query);
+    setActiveId(entry.mockId);
+    setActiveHistoryId(entry.id);
+    setQuery(entry.query);
+    setActiveDatabaseId(entry.databaseId);
+    setIsLoading(false);
+    // Close sidebar on mobile
+    setHistoryOpen(false);
+  };
+
+  // History: clear all
+  const handleHistoryClear = () => {
+    setHistory([]);
+    setActiveHistoryId(null);
+  };
+
   return (
     <div className="min-h-screen bg-slate-50">
       {/* Header */}
-      <Header />
+      <Header
+        databases={DATABASES}
+        activeDatabaseId={activeDatabaseId}
+        onDatabaseChange={setActiveDatabaseId}
+      />
 
-      {/* Main content */}
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-        <div className="space-y-8">
+      {/* Body: Sidebar + Main */}
+      <div className="flex">
+        {/* ── History sidebar ────────────────────────────────── */}
+        <HistoryPanel
+          entries={history}
+          activeEntryId={activeHistoryId}
+          isOpen={historyOpen}
+          onSelect={handleHistorySelect}
+          onClear={handleHistoryClear}
+          onClose={() => setHistoryOpen(false)}
+        />
 
-          {/* ── Search section ─────────────────────────────── */}
-          <section className="card p-6 sm:p-8">
-            <SearchBar
-              value={query}
-              onChange={setQuery}
-              onSubmit={handleSubmit}
-              isLoading={isLoading}
-            />
-          </section>
+        {/* ── Main content ───────────────────────────────────── */}
+        <main className="flex-1 min-w-0 mx-auto max-w-7xl px-4 py-8 sm:px-6">
+          <div className="space-y-8">
 
-          {/* ── Quick suggestions ──────────────────────────── */}
-          <section>
-            <QuickSuggestions
-              onSelect={handleSuggestionSelect}
-              activeId={activeId}
-              disabled={isLoading}
-            />
-          </section>
+            {/* ── Mobile history toggle ─────────────────────── */}
+            <button
+              onClick={() => setHistoryOpen(true)}
+              className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 shadow-sm transition hover:border-blue-300 hover:shadow lg:hidden"
+            >
+              <History className="h-4 w-4 text-blue-500" />
+              Sorgu Geçmişi
+              {history.length > 0 && (
+                <span className="ml-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-blue-100 px-1.5 text-[10px] font-bold text-blue-700">
+                  {history.length}
+                </span>
+              )}
+            </button>
 
-          {/* ── Results area ───────────────────────────────── */}
-          <section>
-            {isLoading ? (
-              <LoadingSkeleton />
-            ) : result ? (
-              <div className="space-y-3">
-                {/* Query echo */}
-                <div className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 shadow-md shadow-blue-500/20">
-                  <span className="text-blue-200 text-sm">💬 Sorgu:</span>
-                  <span className="flex-1 text-sm font-semibold text-white truncate">
-                    &ldquo;{lastQuery}&rdquo;
-                  </span>
-                  <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-xs font-medium text-white">
-                    {result.summary}
-                  </span>
+            {/* ── Search section ─────────────────────────────── */}
+            <section className="card p-6 sm:p-8">
+              <SearchBar
+                value={query}
+                onChange={setQuery}
+                onSubmit={handleSubmit}
+                isLoading={isLoading}
+                activeDatabaseName={activeDatabase.filename}
+              />
+            </section>
+
+            {/* ── Quick suggestions ──────────────────────────── */}
+            <section>
+              <QuickSuggestions
+                onSelect={handleSuggestionSelect}
+                activeId={activeId}
+                disabled={isLoading}
+              />
+            </section>
+
+            {/* ── Results area ───────────────────────────────── */}
+            <section>
+              {isLoading ? (
+                <LoadingSkeleton />
+              ) : result ? (
+                <div className="space-y-3">
+                  {/* Query echo */}
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 shadow-md shadow-blue-500/20">
+                    <span className="text-blue-200 text-sm">💬 Sorgu:</span>
+                    <span className="flex-1 text-sm font-semibold text-white truncate">
+                      &ldquo;{lastQuery}&rdquo;
+                    </span>
+                    <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 font-mono text-xs font-medium text-white">
+                      {activeDatabase.filename}
+                    </span>
+                    <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-xs font-medium text-white">
+                      {result.summary}
+                    </span>
+                  </div>
+                  <ResultDashboard
+                    result={result}
+                    databaseFilename={activeDatabase.filename}
+                  />
                 </div>
-                <ResultDashboard result={result} />
-              </div>
-            ) : (
-              <WelcomeHero />
-            )}
-          </section>
+              ) : (
+                <WelcomeHero />
+              )}
+            </section>
 
-        </div>
-      </main>
+          </div>
+        </main>
+      </div>
 
       {/* Footer */}
       <footer className="mt-16 border-t border-slate-200 bg-white py-6">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
-          <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
+          <div className="flex items-center justify-center">
             <p className="text-xs text-slate-400">
               YBS Lisans Bitirme Tezi · MCP Destekli Self-Healing Text-to-SQL İş Zekası Motoru
             </p>
-            <div className="flex items-center gap-3">
-              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
-                Modül 1 ✓ Veri Katmanı
-              </span>
-              <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
-                Modül 3 ✓ Ön Yüz Prototipi
-              </span>
-              <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700">
-                Modül 2 ⏳ FastMCP
-              </span>
-            </div>
           </div>
         </div>
       </footer>

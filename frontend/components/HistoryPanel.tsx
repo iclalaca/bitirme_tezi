@@ -1,0 +1,212 @@
+// components/HistoryPanel.tsx
+"use client";
+
+import React from "react";
+import {
+  History,
+  Clock,
+  Search,
+  Trash2,
+  ChevronRight,
+  X,
+  Database,
+} from "lucide-react";
+import { MockResponse } from "@/lib/mockData";
+import { getDatabaseById } from "@/lib/databases";
+
+/* ── Types ─────────────────────────────────────────────────────────── */
+export interface HistoryEntry {
+  id: string;
+  query: string;
+  mockId: string;
+  databaseId: string;
+  result: MockResponse;
+  timestamp: Date;
+}
+
+interface HistoryPanelProps {
+  entries: HistoryEntry[];
+  activeEntryId: string | null;
+  isOpen: boolean;
+  onSelect: (entry: HistoryEntry) => void;
+  onClear: () => void;
+  onClose: () => void;
+}
+
+/* ── Helpers ───────────────────────────────────────────────────────── */
+function timeAgo(date: Date): string {
+  const now = new Date();
+  const diffSec = Math.floor((now.getTime() - date.getTime()) / 1000);
+
+  if (diffSec < 60) return "Az önce";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin} dk önce`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr} saat önce`;
+  const diffDay = Math.floor(diffHr / 24);
+  return `${diffDay} gün önce`;
+}
+
+/** Map mockId to a subtle accent colour class */
+function accentDot(mockId: string): string {
+  const map: Record<string, string> = {
+    "top-products": "bg-emerald-400",
+    "low-stock": "bg-amber-400",
+    "monthly-revenue": "bg-blue-400",
+    "regional-sales": "bg-purple-400",
+    "cancelled-orders": "bg-rose-400",
+  };
+  return map[mockId] ?? "bg-slate-400";
+}
+
+/* ── Component ─────────────────────────────────────────────────────── */
+export default function HistoryPanel({
+  entries,
+  activeEntryId,
+  isOpen,
+  onSelect,
+  onClear,
+  onClose,
+}: HistoryPanelProps) {
+  return (
+    <>
+      {/* ── Mobile backdrop ───────────────────────────────────────── */}
+      {isOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/30 backdrop-blur-sm lg:hidden"
+          onClick={onClose}
+        />
+      )}
+
+      {/* ── Sidebar ───────────────────────────────────────────────── */}
+      <aside
+        className={`
+          history-panel
+          fixed inset-y-0 left-0 z-40 flex w-80 flex-col border-r border-slate-200/80 bg-white
+          shadow-xl transition-transform duration-300 ease-in-out
+          lg:relative lg:z-0 lg:shadow-none lg:translate-x-0
+          ${isOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}
+        `}
+      >
+        {/* ── Header ─────────────────────────────────────────────── */}
+        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 shadow-sm">
+              <History className="h-4 w-4 text-white" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-slate-800">
+                Sorgu Geçmişi
+              </h2>
+              <span className="text-[10px] text-slate-400">
+                {entries.length} sorgu kaydedildi
+              </span>
+            </div>
+          </div>
+
+          {/* Close (mobile) */}
+          <button
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 lg:hidden"
+            aria-label="Paneli kapat"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* ── Entry list ─────────────────────────────────────────── */}
+        <div className="flex-1 overflow-y-auto px-3 py-3">
+          {entries.length === 0 ? (
+            /* Empty state */
+            <div className="flex flex-col items-center gap-3 py-16 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-50">
+                <Search className="h-6 w-6 text-slate-300" />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-slate-500">
+                  Henüz sorgu yok
+                </p>
+                <p className="mt-1 text-xs text-slate-400">
+                  Bir soru sorduğunuzda burada görünecek.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <ul className="space-y-1.5">
+              {entries.map((entry) => {
+                const isActive = activeEntryId === entry.id;
+                return (
+                  <li key={entry.id}>
+                    <button
+                      onClick={() => onSelect(entry)}
+                      className={`
+                        group flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left
+                        transition-all duration-150
+                        ${
+                          isActive
+                            ? "bg-blue-50 ring-1 ring-blue-200"
+                            : "hover:bg-slate-50"
+                        }
+                      `}
+                    >
+                      {/* Accent dot */}
+                      <span
+                        className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${accentDot(
+                          entry.mockId
+                        )}`}
+                      />
+
+                      {/* Text content */}
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={`truncate text-sm font-medium ${
+                            isActive ? "text-blue-700" : "text-slate-700"
+                          }`}
+                        >
+                          {entry.query}
+                        </p>
+                        <div className="mt-1 flex items-center gap-2">
+                          <Clock className="h-3 w-3 text-slate-400" />
+                          <span className="text-[11px] text-slate-400">
+                            {timeAgo(entry.timestamp)}
+                          </span>
+                          <span className="text-[11px] text-slate-300">·</span>
+                          <span className="flex items-center gap-1 text-[11px] text-slate-400">
+                            <Database className="h-3 w-3" />
+                            {getDatabaseById(entry.databaseId).filename}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Chevron */}
+                      <ChevronRight
+                        className={`mt-1 h-4 w-4 shrink-0 transition ${
+                          isActive
+                            ? "text-blue-400"
+                            : "text-slate-300 group-hover:text-slate-400"
+                        }`}
+                      />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        {/* ── Footer: clear all ──────────────────────────────────── */}
+        {entries.length > 0 && (
+          <div className="border-t border-slate-100 px-4 py-3">
+            <button
+              onClick={onClear}
+              className="flex w-full items-center justify-center gap-2 rounded-xl py-2 text-xs font-medium text-slate-400 transition hover:bg-red-50 hover:text-red-500"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Geçmişi Temizle
+            </button>
+          </div>
+        )}
+      </aside>
+    </>
+  );
+}

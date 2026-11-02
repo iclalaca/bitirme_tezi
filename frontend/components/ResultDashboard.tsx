@@ -6,14 +6,15 @@ import { MockResponse } from "@/lib/mockData";
 import DataTable from "./DataTable";
 import AnalyticsChart from "./AnalyticsChart";
 import SummaryNote from "./SummaryNote";
-import { CheckCircle2, Code2, ChevronDown, ChevronUp, Clock } from "lucide-react";
+import { CheckCircle2, Code2, ChevronDown, ChevronUp, Clock, Database } from "lucide-react";
 import clsx from "clsx";
 
 interface ResultDashboardProps {
   result: MockResponse;
+  databaseFilename: string;
 }
 
-export default function ResultDashboard({ result }: ResultDashboardProps) {
+export default function ResultDashboard({ result, databaseFilename }: ResultDashboardProps) {
   const [showSql, setShowSql] = useState(false);
 
   return (
@@ -34,6 +35,11 @@ export default function ResultDashboard({ result }: ResultDashboardProps) {
         <span className="text-slate-300">|</span>
         <span className="text-xs text-slate-500">
           {result.rows.length} satır döndü
+        </span>
+        <span className="text-slate-300">|</span>
+        <span className="flex items-center gap-1 text-xs text-slate-500">
+          <Database className="h-3.5 w-3.5" />
+          <span className="font-mono">{databaseFilename}</span>
         </span>
 
         {/* SQL toggle */}
