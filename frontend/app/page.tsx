@@ -8,7 +8,17 @@ import QuickSuggestions from "@/components/QuickSuggestions";
 import ResultDashboard from "@/components/ResultDashboard";
 import HistoryPanel, { HistoryEntry } from "@/components/HistoryPanel";
 import { MOCK_RESPONSES, MockResponse } from "@/lib/mockData";
-import { DATABASES, DEFAULT_DATABASE_ID, getDatabaseById } from "@/lib/databases";
+import { getDatabaseById, getDatabasesForUser } from "@/lib/databases";
+import { DEFAULT_USER_ID, getUserById, MockUser } from "@/lib/users";
+import {
+  loadUserId,
+  saveUserId,
+  loadDatabaseId,
+  saveDatabaseId,
+  loadHistory,
+  saveHistory,
+  clearHistory,
+} from "@/lib/session";
 import { Database, ArrowDown, History } from "lucide-react";
 
 // ── Loading skeleton ───────────────────────────────────────────────
@@ -103,18 +113,66 @@ function WelcomeHero() {
 
 // ── Main Page ─────────────────────────────────────────────────────
 export default function HomePage() {
-  const [query, setQuery]           = useState("");
-  const [isLoading, setIsLoading]   = useState(false);
-  const [result, setResult]         = useState<MockResponse | null>(null);
-  const [activeId, setActiveId]     = useState<string | null>(null);
-  const [lastQuery, setLastQuery]   = useState("");
-  const [activeDatabaseId, setActiveDatabaseId] = useState(DEFAULT_DATABASE_ID);
+  const [query, setQuery]         = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [result, setResult]       = useState<MockResponse | null>(null);
+  const [activeId, setActiveId]   = useState<string | null>(null);
+  const [lastQuery, setLastQuery] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
+
+  // ── Oturum / Kullanıcı state'i — localStorage'dan başlatılır ──────
+  const [activeUserId, setActiveUserId] = useState<string>(() =>
+    loadUserId(DEFAULT_USER_ID)
+  );
+  const activeUser = getUserById(activeUserId);
+
+  // Aktif kullanıcının yetkili DB listesi
+  const allowedDatabases = getDatabasesForUser(activeUser.allowedDatabaseIds);
+
+  // Aktif DB — kullanıcı bazlı localStorage'dan gelir
+  const [activeDatabaseId, setActiveDatabaseId] = useState<string>(() => {
+    const saved = loadDatabaseId(activeUserId, activeUser.defaultDatabaseId);
+    // Kaydedilen DB, bu kullanıcı için yetkili mi?
+    return activeUser.allowedDatabaseIds.includes(saved)
+      ? saved
+      : activeUser.defaultDatabaseId;
+  });
   const activeDatabase = getDatabaseById(activeDatabaseId);
 
-  // History state
-  const [history, setHistory]               = useState<HistoryEntry[]>([]);
+  // Kullanıcıya özel geçmiş — localStorage'dan gelir
+  const [history, setHistory] = useState<HistoryEntry[]>(() =>
+    loadHistory(activeUserId)
+  );
   const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
-  const [historyOpen, setHistoryOpen]       = useState(false);
+
+  // ── Kullanıcı değiştiğinde oturumu sıfırla ────────────────────────
+  const handleUserChange = useCallback((user: MockUser) => {
+    // Yeni kullanıcının geçmişini ve DB tercihini localStorage'dan yükle
+    const savedDb = loadDatabaseId(user.id, user.defaultDatabaseId);
+    const resolvedDb = user.allowedDatabaseIds.includes(savedDb)
+      ? savedDb
+      : user.defaultDatabaseId;
+
+    setActiveUserId(user.id);
+    setActiveDatabaseId(resolvedDb);
+    setHistory(loadHistory(user.id));
+    setActiveHistoryId(null);
+    setResult(null);
+    setLastQuery("");
+    setActiveId(null);
+    setQuery("");
+
+    saveUserId(user.id);
+  }, []);
+
+  // ── DB değişince kaydet ───────────────────────────────────────────
+  const handleDatabaseChange = useCallback(
+    (dbId: string) => {
+      setActiveDatabaseId(dbId);
+      saveDatabaseId(activeUserId, dbId);
+    },
+    [activeUserId]
+  );
 
   /** Generate a unique ID for each history entry */
   const genId = () => `h-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -130,10 +188,14 @@ export default function HomePage() {
         result: response,
         timestamp: new Date(),
       };
-      setHistory((prev) => [entry, ...prev]);
+      setHistory((prev) => {
+        const updated = [entry, ...prev];
+        saveHistory(activeUserId, updated);
+        return updated;
+      });
       setActiveHistoryId(entry.id);
     },
-    []
+    [activeUserId]
   );
 
   // Simulate async API call
@@ -183,25 +245,31 @@ export default function HomePage() {
     setActiveId(entry.mockId);
     setActiveHistoryId(entry.id);
     setQuery(entry.query);
-    setActiveDatabaseId(entry.databaseId);
+    // Geçmişteki DB, bu kullanıcı için yetkili mi kontrol et
+    if (activeUser.allowedDatabaseIds.includes(entry.databaseId)) {
+      handleDatabaseChange(entry.databaseId);
+    }
     setIsLoading(false);
     // Close sidebar on mobile
     setHistoryOpen(false);
   };
 
-  // History: clear all
+  // History: clear all (kullanıcıya özel localStorage'ı da temizler)
   const handleHistoryClear = () => {
     setHistory([]);
     setActiveHistoryId(null);
+    clearHistory(activeUserId);
   };
 
   return (
     <div className="min-h-screen bg-slate-50">
       {/* Header */}
       <Header
-        databases={DATABASES}
+        databases={allowedDatabases}
         activeDatabaseId={activeDatabaseId}
-        onDatabaseChange={setActiveDatabaseId}
+        onDatabaseChange={handleDatabaseChange}
+        activeUserId={activeUserId}
+        onUserChange={handleUserChange}
       />
 
       {/* Body: Sidebar + Main */}
@@ -214,6 +282,8 @@ export default function HomePage() {
           onSelect={handleHistorySelect}
           onClear={handleHistoryClear}
           onClose={() => setHistoryOpen(false)}
+          userName={activeUser.name}
+          userAvatar={activeUser.avatar}
         />
 
         {/* ── Main content ───────────────────────────────────── */}

@@ -2,22 +2,28 @@
 import React from "react";
 import { Zap, BarChart3 } from "lucide-react";
 import DatabaseSelector from "./DatabaseSelector";
+import UserSelector from "./UserSelector";
 import { DatabaseSource } from "@/lib/databases";
+import { MockUser } from "@/lib/users";
 
 interface HeaderProps {
   databases: DatabaseSource[];
   activeDatabaseId: string;
   onDatabaseChange: (id: string) => void;
+  activeUserId: string;
+  onUserChange: (user: MockUser) => void;
 }
 
 export default function Header({
   databases,
   activeDatabaseId,
   onDatabaseChange,
+  activeUserId,
+  onUserChange,
 }: HeaderProps) {
   return (
     <header className="relative bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950 shadow-2xl">
-      {/* Decorative blobs — clipped separately so the DB dropdown can overflow */}
+      {/* Decorative blobs — clipped separately so the dropdowns can overflow */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -top-24 -right-24 h-72 w-72 rounded-full bg-blue-600/20 blur-3xl" />
         <div className="absolute -bottom-16 left-1/3 h-48 w-96 rounded-full bg-indigo-500/15 blur-3xl" />
@@ -50,11 +56,24 @@ export default function Header({
             </div>
           </div>
 
-          <DatabaseSelector
-            databases={databases}
-            activeId={activeDatabaseId}
-            onChange={onDatabaseChange}
-          />
+          {/* Right side: User selector + DB selector */}
+          <div className="flex items-center gap-2">
+            {/* Kullanıcı / Rol Seçici */}
+            <UserSelector
+              activeUserId={activeUserId}
+              onChange={onUserChange}
+            />
+
+            {/* Ayırıcı çizgi */}
+            <div className="h-8 w-px bg-white/10 hidden sm:block" />
+
+            {/* Veritabanı seçici (sadece yetkili DB'ler gelir) */}
+            <DatabaseSelector
+              databases={databases}
+              activeId={activeDatabaseId}
+              onChange={onDatabaseChange}
+            />
+          </div>
         </div>
       </div>
     </header>

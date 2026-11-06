@@ -45,3 +45,12 @@ export const DEFAULT_DATABASE_ID = DATABASES[0].id;
 export function getDatabaseById(id: string): DatabaseSource {
   return DATABASES.find((db) => db.id === id) ?? DATABASES[0];
 }
+
+/**
+ * Belirtilen kullanıcının erişebildiği DB'leri döner.
+ * allowedIds listesindeki sıraya göre filtreler — izin yoksa ilk DB fallback.
+ */
+export function getDatabasesForUser(allowedIds: string[]): DatabaseSource[] {
+  const filtered = DATABASES.filter((db) => allowedIds.includes(db.id));
+  return filtered.length > 0 ? filtered : [DATABASES[0]];
+}

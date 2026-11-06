@@ -10,6 +10,7 @@ import {
   ChevronRight,
   X,
   Database,
+  UserCircle2,
 } from "lucide-react";
 import { MockResponse } from "@/lib/mockData";
 import { getDatabaseById } from "@/lib/databases";
@@ -31,6 +32,9 @@ interface HistoryPanelProps {
   onSelect: (entry: HistoryEntry) => void;
   onClear: () => void;
   onClose: () => void;
+  /** Aktif kullanıcının adı — başlıkta gösterilir */
+  userName: string;
+  userAvatar: string;
 }
 
 /* ── Helpers ───────────────────────────────────────────────────────── */
@@ -67,6 +71,8 @@ export default function HistoryPanel({
   onSelect,
   onClear,
   onClose,
+  userName,
+  userAvatar,
 }: HistoryPanelProps) {
   return (
     <>
@@ -98,8 +104,11 @@ export default function HistoryPanel({
               <h2 className="text-sm font-bold text-slate-800">
                 Sorgu Geçmişi
               </h2>
-              <span className="text-[10px] text-slate-400">
-                {entries.length} sorgu kaydedildi
+              {/* Aktif kullanıcıya özel geçmiş etiketi */}
+              <span className="flex items-center gap-1 text-[10px] text-slate-400">
+                <UserCircle2 className="h-3 w-3" />
+                <span className="font-medium text-indigo-600">{userAvatar} {userName}</span>
+                &nbsp;·&nbsp;{entries.length} kayıt
               </span>
             </div>
           </div>
