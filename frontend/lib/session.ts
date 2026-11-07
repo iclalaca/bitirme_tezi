@@ -1,29 +1,17 @@
 // lib/session.ts
 // ──────────────────────────────────────────────────────────────────
-// localStorage tabanlı oturum yöneticisi.
-// userId, activeDatabaseId ve kullanıcı bazlı geçmiş buradan yönetilir.
+// localStorage tabanlı yardımcı fonksiyonlar.
+// Token, aktif DB seçimi ve kullanıcıya özel sorgu geçmişi burada yönetilir.
+// userId = backend'den gelen gerçek user.id (token ile eşleşir).
 
 import { HistoryEntry } from "@/components/HistoryPanel";
 
 const KEYS = {
-  userId: "btz_active_user_id",
-  dbId: (userId: string) => `btz_db_${userId}`,
+  dbId:    (userId: string) => `btz_db_${userId}`,
   history: (userId: string) => `btz_history_${userId}`,
 } as const;
 
-// ── userId ────────────────────────────────────────────────────────
-
-export function loadUserId(fallback: string): string {
-  if (typeof window === "undefined") return fallback;
-  return localStorage.getItem(KEYS.userId) ?? fallback;
-}
-
-export function saveUserId(userId: string) {
-  if (typeof window === "undefined") return;
-  localStorage.setItem(KEYS.userId, userId);
-}
-
-// ── activeDatabaseId ──────────────────────────────────────────────
+// ── Aktif DB seçimi ───────────────────────────────────────────────
 
 export function loadDatabaseId(userId: string, fallback: string): string {
   if (typeof window === "undefined") return fallback;
@@ -35,11 +23,11 @@ export function saveDatabaseId(userId: string, dbId: string) {
   localStorage.setItem(KEYS.dbId(userId), dbId);
 }
 
-// ── History ───────────────────────────────────────────────────────
+// ── Kullanıcıya özel sorgu geçmişi ────────────────────────────────
 
 /**
- * JSON'a dönüştürmeden önce Date nesnelerini ISO string'e çevirip geri okurken
- * Date'e parse ederiz (JSON.stringify Date'i otomatik string yapar; parse etmemiz lazım).
+ * Geçmişi localStorage'dan okur.
+ * timestamp alanı JSON'da string olarak saklanır, Date'e geri çevrilir.
  */
 export function loadHistory(userId: string): HistoryEntry[] {
   if (typeof window === "undefined") return [];
@@ -62,5 +50,13 @@ export function saveHistory(userId: string, entries: HistoryEntry[]) {
 
 export function clearHistory(userId: string) {
   if (typeof window === "undefined") return;
+  localStorage.removeItem(KEYS.history(userId));
+}
+
+// ── Kullanıcı çıkışı: o kullanıcıya ait TÜM localStorage anahtarları ──
+
+export function purgeUserSession(userId: string) {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem(KEYS.dbId(userId));
   localStorage.removeItem(KEYS.history(userId));
 }

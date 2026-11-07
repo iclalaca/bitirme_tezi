@@ -13,7 +13,7 @@ import {
   UserCircle2,
 } from "lucide-react";
 import { MockResponse } from "@/lib/mockData";
-import { getDatabaseById } from "@/lib/databases";
+import { getDatabaseById, DatabaseSource } from "@/lib/databases";
 
 /* ── Types ─────────────────────────────────────────────────────────── */
 export interface HistoryEntry {
@@ -35,6 +35,8 @@ interface HistoryPanelProps {
   /** Aktif kullanıcının adı — başlıkta gösterilir */
   userName: string;
   userAvatar: string;
+  /** Kullanıcıya ait DB listesi — geçmişte DB adını göstermek için */
+  userDatabases?: DatabaseSource[];
 }
 
 /* ── Helpers ───────────────────────────────────────────────────────── */
@@ -73,6 +75,7 @@ export default function HistoryPanel({
   onClose,
   userName,
   userAvatar,
+  userDatabases = [],
 }: HistoryPanelProps) {
   return (
     <>
@@ -182,7 +185,7 @@ export default function HistoryPanel({
                           <span className="text-[11px] text-slate-300">·</span>
                           <span className="flex items-center gap-1 text-[11px] text-slate-400">
                             <Database className="h-3 w-3" />
-                            {getDatabaseById(entry.databaseId).filename}
+                            {getDatabaseById(entry.databaseId, userDatabases).filename}
                           </span>
                         </div>
                       </div>

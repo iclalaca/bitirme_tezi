@@ -9,48 +9,46 @@ export interface DatabaseSource {
   tables: string[];
 }
 
-export const DATABASES: DatabaseSource[] = [
-  {
-    id: "kobi_satis",
-    filename: "kobi_satis.db",
-    label: "KOBİ Satış",
-    description: "Ana satış, stok ve sipariş veritabanı",
-    tables: ["Musteriler", "Kategoriler", "Urunler", "Siparisler", "SiparisDetay"],
-  },
-  {
-    id: "satis_2024",
-    filename: "satis_2024.db",
-    label: "Satış 2024",
-    description: "2024 mali yılı satış arşivi",
-    tables: ["Siparisler", "SiparisDetay", "Urunler", "Kategoriler"],
-  },
-  {
-    id: "stok_depo",
-    filename: "stok_depo.db",
-    label: "Depo & Stok",
-    description: "Depo hareketleri ve kritik stok bakiyesi",
-    tables: ["Urunler", "StokHareket", "Depolar"],
-  },
-  {
-    id: "musteri_crm",
-    filename: "musteri_crm.db",
-    label: "Müşteri CRM",
-    description: "Müşteri segmentasyonu ve sadakat kayıtları",
-    tables: ["Musteriler", "Segmentler", "Kampanyalar"],
-  },
-];
+/** Fallback: gösterim için kullanılan sabit liste (artık demo/mock amaçlı) */
+export const DATABASES: DatabaseSource[] = [];
 
-export const DEFAULT_DATABASE_ID = DATABASES[0].id;
+export const DEFAULT_DATABASE_ID = "";
 
-export function getDatabaseById(id: string): DatabaseSource {
-  return DATABASES.find((db) => db.id === id) ?? DATABASES[0];
+/**
+ * Verilen listeden (kullanıcıya özel DB listesi dahil) ID'ye göre arar.
+ * Bulunamazsa basit bir placeholder döner — asla null olmaz.
+ */
+export function getDatabaseById(
+  id: string,
+  userDatabases: DatabaseSource[] = []
+): DatabaseSource {
+  const all = [...userDatabases, ...DATABASES];
+  return (
+    all.find((db) => db.id === id) ?? {
+      id,
+      filename: id,
+      label: id,
+      description: "",
+      tables: [],
+    }
+  );
 }
 
 /**
- * Belirtilen kullanıcının erişebildiği DB'leri döner.
- * allowedIds listesindeki sıraya göre filtreler — izin yoksa ilk DB fallback.
+ * Backend'den gelen ApiDatabase nesnesini DatabaseSource'a çevirir.
+ * Böylece kullanıcının yüklediği DB'ler mevcut dropdown ile tam uyumlu çalışır.
  */
-export function getDatabasesForUser(allowedIds: string[]): DatabaseSource[] {
-  const filtered = DATABASES.filter((db) => allowedIds.includes(db.id));
-  return filtered.length > 0 ? filtered : [DATABASES[0]];
+export function apiDbToSource(apiDb: {
+  id: string;
+  filename: string;
+  label: string;
+  uploaded_at: string;
+}): DatabaseSource {
+  return {
+    id: apiDb.id,
+    filename: apiDb.filename,
+    label: apiDb.label || apiDb.filename.replace(".db", ""),
+    description: `Yüklendi: ${new Date(apiDb.uploaded_at).toLocaleDateString("tr-TR")}`,
+    tables: [],
+  };
 }

@@ -1,34 +1,24 @@
 // app/page.tsx
 "use client";
 
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import Header from "@/components/Header";
 import SearchBar from "@/components/SearchBar";
 import QuickSuggestions from "@/components/QuickSuggestions";
 import ResultDashboard from "@/components/ResultDashboard";
 import HistoryPanel, { HistoryEntry } from "@/components/HistoryPanel";
+import AuthPage from "@/components/AuthPage";
 import { MOCK_RESPONSES, MockResponse } from "@/lib/mockData";
-import { getDatabaseById, getDatabasesForUser } from "@/lib/databases";
-import { DEFAULT_USER_ID, getUserById, MockUser } from "@/lib/users";
-import {
-  loadUserId,
-  saveUserId,
-  loadDatabaseId,
-  saveDatabaseId,
-  loadHistory,
-  saveHistory,
-  clearHistory,
-} from "@/lib/session";
-import { Database, ArrowDown, History } from "lucide-react";
+import { apiDbToSource, getDatabaseById, DatabaseSource } from "@/lib/databases";
+import { loadDatabaseId, saveDatabaseId, loadHistory, saveHistory, clearHistory } from "@/lib/session";
+import { useAuth } from "@/lib/authContext";
+import { Database, ArrowDown, History, Upload } from "lucide-react";
 
 // ── Loading skeleton ───────────────────────────────────────────────
 function LoadingSkeleton() {
   return (
     <div className="animate-fade-in space-y-5">
-      {/* Status bar shimmer */}
       <div className="h-12 w-full rounded-xl shimmer" />
-
-      {/* Grid shimmer */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <div className="card p-5 space-y-3">
           <div className="h-5 w-32 rounded shimmer" />
@@ -45,11 +35,7 @@ function LoadingSkeleton() {
           <div className="h-56 w-full rounded-xl shimmer" />
         </div>
       </div>
-
-      {/* Summary shimmer */}
       <div className="h-28 w-full rounded-2xl shimmer" />
-
-      {/* Loading message */}
       <div className="flex items-center justify-center gap-3 py-2">
         <div className="flex gap-1">
           {[0, 1, 2].map((i) => (
@@ -68,29 +54,72 @@ function LoadingSkeleton() {
   );
 }
 
-// ── Welcome hero ──────────────────────────────────────────────────
-function WelcomeHero() {
+// ── Uygulama ilk yüklenirken (token kontrol ediliyor) ─────────────
+function BootLoader() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-slate-50">
+      <div className="flex flex-col items-center gap-4">
+        <div className="flex gap-1.5">
+          {[0, 1, 2].map((i) => (
+            <span
+              key={i}
+              className="h-3 w-3 rounded-full bg-blue-400 animate-bounce"
+              style={{ animationDelay: `${i * 0.15}s` }}
+            />
+          ))}
+        </div>
+        <p className="text-sm text-slate-500">Oturum kontrol ediliyor...</p>
+      </div>
+    </div>
+  );
+}
+
+// ── Veritabanı yok durumu ─────────────────────────────────────────
+function NoDatabaseHero({ onUpload }: { onUpload?: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-6 py-16 text-center">
+      <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-gradient-to-br from-blue-100 to-indigo-100 shadow-inner">
+        <Database className="h-10 w-10 text-blue-600" />
+      </div>
+      <div>
+        <h2 className="text-2xl font-bold text-slate-800">Veritabanı Yükleyin</h2>
+        <p className="mt-2 max-w-lg text-sm text-slate-500">
+          Sorgu yapabilmek için önce şirketinize ait bir SQLite (.db) dosyası yüklemeniz gerekiyor.
+          Yüklenen veritabanı tamamen size özel ve izole bir şekilde saklanır.
+        </p>
+      </div>
+      {onUpload && (
+        <button
+          onClick={onUpload}
+          className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-md shadow-blue-500/25 transition hover:from-blue-700 hover:to-indigo-700 hover:shadow-lg active:scale-95"
+        >
+          <Upload className="h-4 w-4" />
+          İlk Veritabanımı Yükle
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ── Welcome hero (DB var ama sorgu yapılmadı) ──────────────────────
+function WelcomeHero({ dbName }: { dbName: string }) {
   return (
     <div className="flex flex-col items-center gap-6 py-10 text-center">
       <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-gradient-to-br from-blue-100 to-indigo-100 shadow-inner">
         <Database className="h-10 w-10 text-blue-600" />
       </div>
       <div>
-        <h2 className="text-2xl font-bold text-slate-800">
-          Hoş Geldiniz
-        </h2>
+        <h2 className="text-2xl font-bold text-slate-800">Hoş Geldiniz</h2>
         <p className="mt-2 max-w-lg text-sm text-slate-500">
-          Yukarıdaki arama kutusuna Türkçe doğal dilde sorunuzu yazın veya
-          hazır sorgulardan birini seçin. Sistem SQL&#39;i otomatik oluşturur ve sonucu
-          analitik grafiklerle sunar.
+          <span className="font-mono font-semibold text-blue-600">{dbName}</span> veritabanınıza
+          bağlısınız. Türkçe doğal dilde sorunuzu yazın — sistem SQL&apos;i otomatik oluşturur ve
+          sonucu analitik grafiklerle sunar.
         </p>
       </div>
       <div className="flex animate-bounce items-center gap-1.5 text-xs text-slate-400">
         <ArrowDown className="h-4 w-4" />
         Hızlı sorgu seçin veya sorunuzu yazın
       </div>
-
-      {/* Feature pills */}
       <div className="flex flex-wrap justify-center gap-2">
         {[
           "🔒 Salt-Okunur Güvenlik",
@@ -111,8 +140,39 @@ function WelcomeHero() {
   );
 }
 
-// ── Main Page ─────────────────────────────────────────────────────
+// ── Ana Sayfa ─────────────────────────────────────────────────────
 export default function HomePage() {
+  const { user, databases: apiDatabases, isLoading: authLoading, isAuthenticated } = useAuth();
+
+  // API'den gelen DB'leri DatabaseSource formatına çevir
+  const userDatabases: DatabaseSource[] = apiDatabases.map(apiDbToSource);
+
+  // Aktif DB — kullanıcıya özel localStorage'dan başlar
+  const [activeDatabaseId, setActiveDatabaseId] = useState<string>("");
+
+  // localStorage'dan aktif DB'yi yükle (user gelince)
+  useEffect(() => {
+    if (!user) return;
+    const firstDbId = userDatabases[0]?.id ?? "";
+    const saved = loadDatabaseId(user.id, firstDbId);
+    // Yüklenen DB, kullanıcının DB listesinde var mı?
+    const valid = userDatabases.some((db) => db.id === saved) ? saved : firstDbId;
+    setActiveDatabaseId(valid);
+  // apiDatabases değişince de yeniden kontrol et
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, apiDatabases.length]);
+
+  const activeDatabase = getDatabaseById(activeDatabaseId, userDatabases);
+
+  const handleDatabaseChange = useCallback(
+    (dbId: string) => {
+      setActiveDatabaseId(dbId);
+      if (user) saveDatabaseId(user.id, dbId);
+    },
+    [user]
+  );
+
+  // ── Sorgu state ────────────────────────────────────────────────
   const [query, setQuery]         = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult]       = useState<MockResponse | null>(null);
@@ -120,66 +180,22 @@ export default function HomePage() {
   const [lastQuery, setLastQuery] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
 
-  // ── Oturum / Kullanıcı state'i — localStorage'dan başlatılır ──────
-  const [activeUserId, setActiveUserId] = useState<string>(() =>
-    loadUserId(DEFAULT_USER_ID)
-  );
-  const activeUser = getUserById(activeUserId);
-
-  // Aktif kullanıcının yetkili DB listesi
-  const allowedDatabases = getDatabasesForUser(activeUser.allowedDatabaseIds);
-
-  // Aktif DB — kullanıcı bazlı localStorage'dan gelir
-  const [activeDatabaseId, setActiveDatabaseId] = useState<string>(() => {
-    const saved = loadDatabaseId(activeUserId, activeUser.defaultDatabaseId);
-    // Kaydedilen DB, bu kullanıcı için yetkili mi?
-    return activeUser.allowedDatabaseIds.includes(saved)
-      ? saved
-      : activeUser.defaultDatabaseId;
-  });
-  const activeDatabase = getDatabaseById(activeDatabaseId);
-
-  // Kullanıcıya özel geçmiş — localStorage'dan gelir
-  const [history, setHistory] = useState<HistoryEntry[]>(() =>
-    loadHistory(activeUserId)
-  );
+  // ── Kullanıcıya özel geçmiş ────────────────────────────────────
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
 
-  // ── Kullanıcı değiştiğinde oturumu sıfırla ────────────────────────
-  const handleUserChange = useCallback((user: MockUser) => {
-    // Yeni kullanıcının geçmişini ve DB tercihini localStorage'dan yükle
-    const savedDb = loadDatabaseId(user.id, user.defaultDatabaseId);
-    const resolvedDb = user.allowedDatabaseIds.includes(savedDb)
-      ? savedDb
-      : user.defaultDatabaseId;
-
-    setActiveUserId(user.id);
-    setActiveDatabaseId(resolvedDb);
+  // Kullanıcı değişince geçmişi yeniden yükle
+  useEffect(() => {
+    if (!user) { setHistory([]); return; }
     setHistory(loadHistory(user.id));
     setActiveHistoryId(null);
-    setResult(null);
-    setLastQuery("");
-    setActiveId(null);
-    setQuery("");
+  }, [user]);
 
-    saveUserId(user.id);
-  }, []);
-
-  // ── DB değişince kaydet ───────────────────────────────────────────
-  const handleDatabaseChange = useCallback(
-    (dbId: string) => {
-      setActiveDatabaseId(dbId);
-      saveDatabaseId(activeUserId, dbId);
-    },
-    [activeUserId]
-  );
-
-  /** Generate a unique ID for each history entry */
   const genId = () => `h-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
-  /** Add an entry to history (newest first) */
   const addToHistory = useCallback(
     (queryText: string, mockId: string, response: MockResponse, databaseId: string) => {
+      if (!user) return;
       const entry: HistoryEntry = {
         id: genId(),
         query: queryText,
@@ -190,15 +206,14 @@ export default function HomePage() {
       };
       setHistory((prev) => {
         const updated = [entry, ...prev];
-        saveHistory(activeUserId, updated);
+        saveHistory(user.id, updated);
         return updated;
       });
       setActiveHistoryId(entry.id);
     },
-    [activeUserId]
+    [user]
   );
 
-  // Simulate async API call
   const runQuery = useCallback(
     (mockId: string, displayQuery: string) => {
       setIsLoading(true);
@@ -218,63 +233,62 @@ export default function HomePage() {
     [addToHistory, activeDatabaseId]
   );
 
-  // Search bar submit
   const handleSubmit = () => {
     if (!query.trim() || isLoading) return;
     const q = query.toLowerCase();
     let mockId = "generic";
-    if (q.includes("satan") || q.includes("ürün") || q.includes("ciro"))        mockId = "top-products";
-    else if (q.includes("stok") || q.includes("azal") || q.includes("kritik"))  mockId = "low-stock";
-    else if (q.includes("aylık") || q.includes("ay") || q.includes("2024"))     mockId = "monthly-revenue";
-    else if (q.includes("bölge") || q.includes("il") || q.includes("şehir") && q.includes("satış")) mockId = "regional-sales";
-    else if (q.includes("iptal") || q.includes("cancel"))                        mockId = "cancelled-orders";
-
+    if (q.includes("satan") || q.includes("ürün") || q.includes("ciro"))       mockId = "top-products";
+    else if (q.includes("stok") || q.includes("azal") || q.includes("kritik")) mockId = "low-stock";
+    else if (q.includes("aylık") || q.includes("ay") || q.includes("2024"))    mockId = "monthly-revenue";
+    else if (q.includes("bölge") || q.includes("il") || (q.includes("şehir") && q.includes("satış"))) mockId = "regional-sales";
+    else if (q.includes("iptal") || q.includes("cancel"))                       mockId = "cancelled-orders";
     runQuery(mockId, query);
   };
 
-  // Suggestion card click
   const handleSuggestionSelect = (id: string, label: string) => {
     setQuery(label);
     runQuery(id, label);
   };
 
-  // History: restore a past result
   const handleHistorySelect = (entry: HistoryEntry) => {
     setResult(entry.result);
     setLastQuery(entry.query);
     setActiveId(entry.mockId);
     setActiveHistoryId(entry.id);
     setQuery(entry.query);
-    // Geçmişteki DB, bu kullanıcı için yetkili mi kontrol et
-    if (activeUser.allowedDatabaseIds.includes(entry.databaseId)) {
+    // Geçmişteki DB, kullanıcı listesinde var mı kontrol et
+    if (userDatabases.some((db) => db.id === entry.databaseId)) {
       handleDatabaseChange(entry.databaseId);
     }
     setIsLoading(false);
-    // Close sidebar on mobile
     setHistoryOpen(false);
   };
 
-  // History: clear all (kullanıcıya özel localStorage'ı da temizler)
   const handleHistoryClear = () => {
     setHistory([]);
     setActiveHistoryId(null);
-    clearHistory(activeUserId);
+    if (user) clearHistory(user.id);
   };
 
+  // ── Render koşulları ────────────────────────────────────────────
+
+  // 1. Token kontrol ediliyor
+  if (authLoading) return <BootLoader />;
+
+  // 2. Giriş yapılmamış → Auth sayfası
+  if (!isAuthenticated) return <AuthPage />;
+
+  // ── Panel ───────────────────────────────────────────────────────
   return (
     <div className="min-h-screen bg-slate-50">
-      {/* Header */}
       <Header
-        databases={allowedDatabases}
+        databases={userDatabases}
         activeDatabaseId={activeDatabaseId}
         onDatabaseChange={handleDatabaseChange}
-        activeUserId={activeUserId}
-        onUserChange={handleUserChange}
       />
 
-      {/* Body: Sidebar + Main */}
       <div className="flex">
-        {/* ── History sidebar ────────────────────────────────── */}
+        {/* History sidebar */}
         <HistoryPanel
           entries={history}
           activeEntryId={activeHistoryId}
@@ -282,15 +296,16 @@ export default function HomePage() {
           onSelect={handleHistorySelect}
           onClear={handleHistoryClear}
           onClose={() => setHistoryOpen(false)}
-          userName={activeUser.name}
-          userAvatar={activeUser.avatar}
+          userName={user?.company ?? ""}
+          userAvatar="🏢"
+          userDatabases={userDatabases}
         />
 
-        {/* ── Main content ───────────────────────────────────── */}
+        {/* Ana içerik */}
         <main className="flex-1 min-w-0 mx-auto max-w-7xl px-4 py-8 sm:px-6">
           <div className="space-y-8">
 
-            {/* ── Mobile history toggle ─────────────────────── */}
+            {/* Mobil geçmiş toggle */}
             <button
               onClick={() => setHistoryOpen(true)}
               className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 shadow-sm transition hover:border-blue-300 hover:shadow lg:hidden"
@@ -304,60 +319,65 @@ export default function HomePage() {
               )}
             </button>
 
-            {/* ── Search section ─────────────────────────────── */}
-            <section className="card p-6 sm:p-8">
-              <SearchBar
-                value={query}
-                onChange={setQuery}
-                onSubmit={handleSubmit}
-                isLoading={isLoading}
-                activeDatabaseName={activeDatabase.filename}
-              />
-            </section>
-
-            {/* ── Quick suggestions ──────────────────────────── */}
-            <section>
-              <QuickSuggestions
-                onSelect={handleSuggestionSelect}
-                activeId={activeId}
-                disabled={isLoading}
-              />
-            </section>
-
-            {/* ── Results area ───────────────────────────────── */}
-            <section>
-              {isLoading ? (
-                <LoadingSkeleton />
-              ) : result ? (
-                <div className="space-y-3">
-                  {/* Query echo */}
-                  <div className="flex flex-wrap items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 shadow-md shadow-blue-500/20">
-                    <span className="text-blue-200 text-sm">💬 Sorgu:</span>
-                    <span className="flex-1 text-sm font-semibold text-white truncate">
-                      &ldquo;{lastQuery}&rdquo;
-                    </span>
-                    <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 font-mono text-xs font-medium text-white">
-                      {activeDatabase.filename}
-                    </span>
-                    <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-xs font-medium text-white">
-                      {result.summary}
-                    </span>
-                  </div>
-                  <ResultDashboard
-                    result={result}
-                    databaseFilename={activeDatabase.filename}
+            {/* DB yok durumu */}
+            {userDatabases.length === 0 ? (
+              <NoDatabaseHero />
+            ) : (
+              <>
+                {/* Arama */}
+                <section className="card p-6 sm:p-8">
+                  <SearchBar
+                    value={query}
+                    onChange={setQuery}
+                    onSubmit={handleSubmit}
+                    isLoading={isLoading}
+                    activeDatabaseName={activeDatabase.filename}
                   />
-                </div>
-              ) : (
-                <WelcomeHero />
-              )}
-            </section>
+                </section>
+
+                {/* Hızlı sorgular */}
+                <section>
+                  <QuickSuggestions
+                    onSelect={handleSuggestionSelect}
+                    activeId={activeId}
+                    disabled={isLoading}
+                  />
+                </section>
+
+                {/* Sonuçlar */}
+                <section>
+                  {isLoading ? (
+                    <LoadingSkeleton />
+                  ) : result ? (
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 shadow-md shadow-blue-500/20">
+                        <span className="text-blue-200 text-sm">💬 Sorgu:</span>
+                        <span className="flex-1 text-sm font-semibold text-white truncate">
+                          &ldquo;{lastQuery}&rdquo;
+                        </span>
+                        <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 font-mono text-xs font-medium text-white">
+                          {activeDatabase.filename}
+                        </span>
+                        <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-xs font-medium text-white">
+                          {result.summary}
+                        </span>
+                      </div>
+                      <ResultDashboard
+                        result={result}
+                        databaseFilename={activeDatabase.filename}
+                      />
+                    </div>
+                  ) : (
+                    <WelcomeHero dbName={activeDatabase.filename} />
+                  )}
+                </section>
+              </>
+            )}
 
           </div>
         </main>
       </div>
 
-      {/* Footer */}
       <footer className="mt-16 border-t border-slate-200 bg-white py-6">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="flex items-center justify-center">
