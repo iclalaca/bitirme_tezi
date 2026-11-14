@@ -21,6 +21,10 @@ export interface MockResponse {
   executionTimeMs: number;
   summary: string;
   insight: string;
+  /** Yönetici Özeti maddeleri (backend'den "• " ile ayrılmış veya satır satır) */
+  executiveSummaryItems?: string[];
+  /** Kullanıcının doğal dil sorusu (rapor çıktısı için) */
+  naturalQuery?: string;
   columns: QueryColumn[];
   rows: Record<string, string | number>[];
   chartData: ChartDataPoint[];
@@ -28,6 +32,8 @@ export interface MockResponse {
   chartType: "bar" | "line" | "pie" | "composed";
   xAxisKey: string;
   valueKey: string;
+  isError?: boolean;
+  error?: string;
 }
 
 // ── 1. En Çok Satan Ürünler ────────────────────────────────────────
@@ -335,7 +341,7 @@ export const QUICK_SUGGESTIONS = [
   {
     id: "low-stock",
     icon: "⚠️",
-    label: "Stoku kritik ürünler",
+    label: "Stoğu kritik ürünler",
     description: "20 adetten az stok kalan ürünlerin listesi",
     color: "amber",
     category: "Stok",

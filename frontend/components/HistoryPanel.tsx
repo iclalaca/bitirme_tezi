@@ -21,8 +21,9 @@ export interface HistoryEntry {
   query: string;
   mockId: string;
   databaseId: string;
+  databaseName?: string;
   result: MockResponse;
-  timestamp: Date;
+  timestamp: Date | string;
 }
 
 interface HistoryPanelProps {
@@ -40,9 +41,11 @@ interface HistoryPanelProps {
 }
 
 /* ── Helpers ───────────────────────────────────────────────────────── */
-function timeAgo(date: Date): string {
+function timeAgo(date: Date | string): string {
+  const d = typeof date === "string" ? new Date(date) : date;
+  if (!d || isNaN(d.getTime())) return "Az önce";
   const now = new Date();
-  const diffSec = Math.floor((now.getTime() - date.getTime()) / 1000);
+  const diffSec = Math.floor((now.getTime() - d.getTime()) / 1000);
 
   if (diffSec < 60) return "Az önce";
   const diffMin = Math.floor(diffSec / 60);
@@ -185,7 +188,7 @@ export default function HistoryPanel({
                           <span className="text-[11px] text-slate-300">·</span>
                           <span className="flex items-center gap-1 text-[11px] text-slate-400">
                             <Database className="h-3 w-3" />
-                            {getDatabaseById(entry.databaseId, userDatabases).filename}
+                            {entry.databaseName || getDatabaseById(entry.databaseId, userDatabases).filename}
                           </span>
                         </div>
                       </div>

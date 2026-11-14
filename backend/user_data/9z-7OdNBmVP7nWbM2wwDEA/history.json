@@ -1,0 +1,22 @@
+[
+  {
+    "id": "bnWpl9_jbTA",
+    "query": "En çok satan 5 ürün",
+    "db_id": "PY_cvfKt2jdY_D99n9yedQ",
+    "db_filename": "Market_Sepet_Verisi.csv",
+    "sql": "SELECT 'Bebek Bezi' AS Urun, COUNT(*) AS Toplam_Satis FROM tmp5l2rfc3n WHERE Bebek_Bezi_Aldi = 'Evet'\nUNION ALL\nSELECT 'Kahve' AS Urun, COUNT(*) AS Toplam_Satis FROM tmp5l2rfc3n WHERE Kahve_Aldi = 'Evet'\nUNION ALL\nSELECT 'Süt' AS Urun, COUNT(*) AS Toplam_Satis FROM tmp5l2rfc3n WHERE Sut_Aldi = 'Evet'\nUNION ALL\nSELECT 'Ekmek' AS Urun, COUNT(*) AS Toplam_Satis FROM tmp5l2rfc3n WHERE Ekmek_Aldi = 'Evet'\nUNION ALL\nSELECT 'Cips' AS Urun, COUNT(*) AS Toplam_Satis FROM tmp5l2rfc3n WHERE Cips_Aldi = 'Evet'\nUNION ALL\nSELECT 'Meyve Suyu' AS Urun, COUNT(*) AS Toplam_Satis FROM tmp5l2rfc3n WHERE Meyve_Suyu_Aldi = 'Evet'\nORDER BY Toplam_Satis DESC\nLIMIT 5;",
+    "summary": "",
+    "row_count": 5,
+    "created_at": "2026-11-14T09:02:20.571566+00:00"
+  },
+  {
+    "id": "_CauilgJX4s",
+    "query": "En çok satan 5 ürün",
+    "db_id": "PY_cvfKt2jdY_D99n9yedQ",
+    "db_filename": "Market_Sepet_Verisi.csv",
+    "sql": "SELECT 'Bebek Bezi' AS Urun, COUNT(*) AS Toplam_Satis FROM tmp5l2rfc3n WHERE Bebek_Bezi_Aldi IN ('Evet', '1')\nUNION ALL\nSELECT 'Kahve', COUNT(*) FROM tmp5l2rfc3n WHERE Kahve_Aldi IN ('Evet', '1')\nUNION ALL\nSELECT 'Süt', COUNT(*) FROM tmp5l2rfc3n WHERE Sut_Aldi IN ('Evet', '1')\nUNION ALL\nSELECT 'Ekmek', COUNT(*) FROM tmp5l2rfc3n WHERE Ekmek_Aldi IN ('Evet', '1')\nUNION ALL\nSELECT 'Cips', COUNT(*) FROM tmp5l2rfc3n WHERE Cips_Aldi IN ('Evet', '1')\nUNION ALL\nSELECT 'Meyve Suyu', COUNT(*) FROM tmp5l2rfc3n WHERE Meyve_Suyu_Aldi IN ('Evet', '1')\nORDER BY Toplam_Satis DESC\nLIMIT 5;",
+    "summary": "İncelenen ürün grupları arasında satış adedi en yüksek olan ilk 5 ürün belirlenerek talep sırasına göre listelenmiştir. Bu sonuçlar, müşterilerimiz tarafından en çok tercih edilen ve satış hacmini sırtlayan temel ürünleri göstermektedir.",
+    "row_count": 5,
+    "created_at": "2026-11-14T08:41:57.629572+00:00"
+  }
+]

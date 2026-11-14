@@ -47,18 +47,25 @@ export default function DatabaseUploadModal({
     onClose();
   };
 
+  const ALLOWED_EXTS = [".db", ".xlsx", ".xls", ".csv"];
+
   const validateFile = (f: File): string | null => {
-    if (!f.name.endsWith(".db")) return "Yalnızca .db uzantılı SQLite dosyaları kabul edilir.";
-    if (f.size > 50 * 1024 * 1024) return "Dosya boyutu 50 MB'ı aşamaz.";
+    const lower = f.name.toLowerCase();
+    if (!ALLOWED_EXTS.some((ext) => lower.endsWith(ext)))
+      return "Yalnızca .db, .xlsx, .xls veya .csv dosyaları kabul edilir.";
+    if (f.size > 60 * 1024 * 1024) return "Dosya boyutu 60 MB'ı aşamaz.";
     return null;
   };
+
+  const stripExt = (name: string) =>
+    ALLOWED_EXTS.reduce((n, ext) => n.replace(new RegExp(`\\${ext}$`, "i"), ""), name);
 
   const handleFile = (f: File) => {
     const err = validateFile(f);
     if (err) { setError(err); return; }
     setError(null);
     setFile(f);
-    if (!label) setLabel(f.name.replace(".db", ""));
+    if (!label) setLabel(stripExt(f.name));
   };
 
   const handleDrop = useCallback((e: React.DragEvent) => {
@@ -79,7 +86,7 @@ export default function DatabaseUploadModal({
     setIsUploading(true);
     setError(null);
     try {
-      const db = await apiUploadDb(file, label || file.name.replace(".db", ""));
+      const db = await apiUploadDb(file, label || stripExt(file.name));
       setSuccess(true);
       onUploaded(db);
       setTimeout(() => { handleClose(); }, 1200);
@@ -117,7 +124,7 @@ export default function DatabaseUploadModal({
               </div>
               <div>
                 <h2 className="text-sm font-bold text-slate-800">Veritabanı Yükle</h2>
-                <p className="text-[10px] text-slate-400">SQLite (.db) dosyası — maks. 50 MB</p>
+                <p className="text-[10px] text-slate-400">SQLite (.db), Excel (.xlsx/.xls) veya CSV — maks. 60 MB</p>
               </div>
             </div>
             <button
@@ -148,7 +155,7 @@ export default function DatabaseUploadModal({
               <input
                 ref={fileRef}
                 type="file"
-                accept=".db"
+                accept=".db,.xlsx,.xls,.csv"
                 className="hidden"
                 onChange={handleInputChange}
               />
@@ -171,9 +178,9 @@ export default function DatabaseUploadModal({
               ) : (
                 <div className="text-center">
                   <p className="text-sm font-medium text-slate-600">
-                    .db dosyasını sürükleyin veya seçin
+                    .db / .xlsx / .xls / .csv dosyasını sürükleyin veya seçin
                   </p>
-                  <p className="text-xs text-slate-400">SQLite formatı, maksimum 50 MB</p>
+                  <p className="text-xs text-slate-400">Maksimum 60 MB</p>
                 </div>
               )}
             </div>

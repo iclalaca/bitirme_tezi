@@ -5,6 +5,7 @@
 // userId = backend'den gelen gerçek user.id (token ile eşleşir).
 
 import { HistoryEntry } from "@/components/HistoryPanel";
+import { apiGetHistory, ApiHistoryEntry } from "@/lib/api";
 
 const KEYS = {
   dbId:    (userId: string) => `btz_db_${userId}`,
@@ -51,6 +52,43 @@ export function saveHistory(userId: string, entries: HistoryEntry[]) {
 export function clearHistory(userId: string) {
   if (typeof window === "undefined") return;
   localStorage.removeItem(KEYS.history(userId));
+}
+
+/**
+ * Backend /api/history ile eksiksiz senkronize eder.
+ * Sayfa yenilendiğinde veya farklı bir tarayıcıdan şirket hesabıyla giriş yapıldığında
+ * sorgu geçmişini sunucudan çeker, UI ve localStorage ile eşitler.
+ */
+export async function syncHistoryWithBackend(userId: string): Promise<HistoryEntry[]> {
+  try {
+    const entries = await apiGetHistory();
+    const converted: HistoryEntry[] = entries.map((e: ApiHistoryEntry) => ({
+      id: e.id,
+      query: e.query,
+      mockId: e.db_id,
+      databaseId: e.db_id,
+      databaseName: e.db_filename,
+      result: {
+        id: e.id,
+        sql: e.sql ?? "",
+        executionTimeMs: 0,
+        summary: e.summary || e.query || "Geçmiş Sorgu",
+        insight: e.summary ?? "",
+        columns: [],
+        rows: [],
+        chartData: [],
+        chartTitle: "",
+        chartType: "bar" as const,
+        xAxisKey: "",
+        valueKey: "",
+      },
+      timestamp: new Date(e.created_at),
+    }));
+    saveHistory(userId, converted);
+    return converted;
+  } catch {
+    return loadHistory(userId);
+  }
 }
 
 // ── Kullanıcı çıkışı: o kullanıcıya ait TÜM localStorage anahtarları ──

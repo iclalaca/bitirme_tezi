@@ -8,10 +8,16 @@ import QuickSuggestions from "@/components/QuickSuggestions";
 import ResultDashboard from "@/components/ResultDashboard";
 import HistoryPanel, { HistoryEntry } from "@/components/HistoryPanel";
 import AuthPage from "@/components/AuthPage";
-import { MOCK_RESPONSES, MockResponse } from "@/lib/mockData";
+import { MockResponse } from "@/lib/mockData";
 import { apiDbToSource, getDatabaseById, DatabaseSource } from "@/lib/databases";
-import { loadDatabaseId, saveDatabaseId, loadHistory, saveHistory, clearHistory } from "@/lib/session";
+import { loadDatabaseId, saveDatabaseId, loadHistory, saveHistory } from "@/lib/session";
 import { useAuth } from "@/lib/authContext";
+import {
+  apiQuery,
+  apiGetHistory,
+  apiClearHistory,
+  type ApiHistoryEntry,
+} from "@/lib/api";
 import { Database, ArrowDown, History, Upload } from "lucide-react";
 
 // ── Loading skeleton ───────────────────────────────────────────────
@@ -184,10 +190,40 @@ export default function HomePage() {
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
 
-  // Kullanıcı değişince geçmişi yeniden yükle
+  // Kullanıcı değişince geçmişi backend'den yükle
   useEffect(() => {
     if (!user) { setHistory([]); return; }
-    setHistory(loadHistory(user.id));
+    apiGetHistory()
+      .then((entries) => {
+        // Backend girişlerini HistoryEntry formatına dönüştür
+        const converted: HistoryEntry[] = entries.map((e: ApiHistoryEntry) => ({
+          id: e.id,
+          query: e.query,
+          mockId: e.db_id,
+          databaseId: e.db_id,
+          result: {
+            id: e.id,
+            sql: e.sql ?? "",
+            executionTimeMs: 0,
+            summary: e.summary || e.query || "Geçmiş Sorgu",
+            insight: e.summary ?? "",
+            columns: [],
+            rows: [],
+            chartData: [],
+            chartTitle: "",
+            chartType: "bar" as const,
+            xAxisKey: "",
+            valueKey: "",
+          },
+          timestamp: new Date(e.created_at),
+        }));
+        setHistory(converted);
+        saveHistory(user.id, converted);
+      })
+      .catch(() => {
+        // Backend erişilemiyorsa localStorage'a düş
+        setHistory(loadHistory(user.id));
+      });
     setActiveHistoryId(null);
   }, [user]);
 
@@ -215,34 +251,96 @@ export default function HomePage() {
   );
 
   const runQuery = useCallback(
-    (mockId: string, displayQuery: string) => {
+    async (mockId: string, displayQuery: string) => {
+      if (!activeDatabaseId) return;
       setIsLoading(true);
       setResult(null);
       setLastQuery(displayQuery);
       setActiveId(mockId);
       setActiveHistoryId(null);
 
-      const delay = 1200 + Math.random() * 600;
-      setTimeout(() => {
-        const response = MOCK_RESPONSES[mockId] ?? MOCK_RESPONSES["generic"];
+      try {
+        const apiResp = await apiQuery(displayQuery, activeDatabaseId);
+
+        // Backend columns: string[] → QueryColumn[]
+        const cols = apiResp.columns.map((c) => ({
+          key: c,
+          label: c,
+          type: "text" as const,
+        }));
+
+        // Backend rows: (string|number|null)[][] → Record<string, string|number>[]
+        const rows = apiResp.rows.map((row) => {
+          const obj: Record<string, string | number> = {};
+          apiResp.columns.forEach((col, i) => {
+            const val = row[i];
+            obj[col] = val === null ? "" : (val as string | number);
+          });
+          return obj;
+        });
+
+        // Basit çizgi/bar grafik verisi: ilk sütun = name, ikinci numerik sütun = value
+        const chartData = rows.slice(0, 20).map((row) => ({
+          name: String(Object.values(row)[0] ?? ""),
+          value: Number(Object.values(row)[1] ?? 0),
+        }));
+
+        const response: MockResponse = {
+          id: mockId,
+          sql: apiResp.sql,
+          executionTimeMs: apiResp.execution_ms,
+          summary: apiResp.natural_summary || `${apiResp.row_count} kayıt döndü`,
+          insight: apiResp.natural_summary,
+          // Yönetici Özeti maddelerini satırlardan ayır ("• " ile başlayanlar)
+          executiveSummaryItems: apiResp.natural_summary
+            ? apiResp.natural_summary
+                .split("\n")
+                .map((l) => l.trim())
+                .filter((l) => l.length > 0)
+            : [],
+          naturalQuery: displayQuery,
+          columns: cols,
+          rows,
+          chartData,
+          chartTitle: displayQuery.slice(0, 50),
+          chartType: "bar",
+          xAxisKey: apiResp.columns[0] ?? "name",
+          valueKey: apiResp.columns[1] ?? "value",
+        };
+
         setResult(response);
-        setIsLoading(false);
         addToHistory(displayQuery, mockId, response, activeDatabaseId);
-      }, delay);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "Sorgu başarısız oldu.";
+        // Hata durumunda kullanıcıya göstermek için minimal bir response oluştur
+        const errResponse: MockResponse = {
+          id: mockId,
+          sql: `-- Hata: ${msg}`,
+          executionTimeMs: 0,
+          summary: `Hata: ${msg}`,
+          insight: msg,
+          columns: [],
+          rows: [],
+          chartData: [],
+          chartTitle: "",
+          chartType: "bar",
+          xAxisKey: "",
+          valueKey: "",
+          isError: true,
+          error: msg,
+        };
+        setResult(errResponse);
+      } finally {
+        setIsLoading(false);
+      }
     },
     [addToHistory, activeDatabaseId]
   );
 
   const handleSubmit = () => {
     if (!query.trim() || isLoading) return;
-    const q = query.toLowerCase();
-    let mockId = "generic";
-    if (q.includes("satan") || q.includes("ürün") || q.includes("ciro"))       mockId = "top-products";
-    else if (q.includes("stok") || q.includes("azal") || q.includes("kritik")) mockId = "low-stock";
-    else if (q.includes("aylık") || q.includes("ay") || q.includes("2024"))    mockId = "monthly-revenue";
-    else if (q.includes("bölge") || q.includes("il") || (q.includes("şehir") && q.includes("satış"))) mockId = "regional-sales";
-    else if (q.includes("iptal") || q.includes("cancel"))                       mockId = "cancelled-orders";
-    runQuery(mockId, query);
+    // Gerçek API — sorgular artık keyword bazlı mock'a gitmez
+    runQuery("user-query", query);
   };
 
   const handleSuggestionSelect = (id: string, label: string) => {
@@ -267,7 +365,8 @@ export default function HomePage() {
   const handleHistoryClear = () => {
     setHistory([]);
     setActiveHistoryId(null);
-    if (user) clearHistory(user.id);
+    // Backend'deki geçmişi de temizle (hata olursa sessizce geç)
+    apiClearHistory().catch(() => {});
   };
 
   // ── Render koşulları ────────────────────────────────────────────
@@ -365,6 +464,7 @@ export default function HomePage() {
                       <ResultDashboard
                         result={result}
                         databaseFilename={activeDatabase.filename}
+                        companyName={user?.company ?? ""}
                       />
                     </div>
                   ) : (

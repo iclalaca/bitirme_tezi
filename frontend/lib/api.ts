@@ -128,3 +128,72 @@ export async function apiListDbs(): Promise<ApiDatabase[]> {
 export async function apiDeleteDb(dbId: string): Promise<void> {
   return apiFetch<void>(`/api/db/${dbId}`, { method: "DELETE" });
 }
+
+// ── Query API ─────────────────────────────────────────────────────
+
+export interface ApiQueryResponse {
+  sql: string;
+  /** Sütun adları — backend ["col1","col2"] formatında döndürür */
+  columns: string[];
+  /** Satırlar — backend [[val1,val2],...] formatında döndürür */
+  rows: (string | number | null)[][];
+  row_count: number;
+  execution_ms: number;
+  retries: number;
+  schema: unknown[];
+  natural_summary: string;
+}
+
+export async function apiQuery(
+  query: string,
+  db_id: string
+): Promise<ApiQueryResponse> {
+  return apiFetch<ApiQueryResponse>("/api/query", {
+    method: "POST",
+    body: JSON.stringify({ query, db_id }),
+  });
+}
+
+// ── History API ───────────────────────────────────────────────────
+
+export interface ApiHistoryEntry {
+  id: string;
+  query: string;
+  db_id: string;
+  db_filename: string;
+  sql: string;
+  summary: string;
+  row_count: number;
+  created_at: string;
+}
+
+export async function apiGetHistory(): Promise<ApiHistoryEntry[]> {
+  const res = await apiFetch<ApiHistoryEntry[] | { history: ApiHistoryEntry[] }>("/api/history");
+  if (Array.isArray(res)) return res;
+  if (res && Array.isArray((res as { history: ApiHistoryEntry[] }).history)) {
+    return (res as { history: ApiHistoryEntry[] }).history;
+  }
+  return [];
+}
+
+export interface ApiHistoryPostBody {
+  query: string;
+  db_id: string;
+  db_filename: string;
+  sql?: string;
+  summary?: string;
+  row_count?: number;
+}
+
+export async function apiPostHistory(
+  entry: ApiHistoryPostBody
+): Promise<ApiHistoryEntry> {
+  return apiFetch<ApiHistoryEntry>("/api/history", {
+    method: "POST",
+    body: JSON.stringify(entry),
+  });
+}
+
+export async function apiClearHistory(): Promise<void> {
+  return apiFetch<void>("/api/history", { method: "DELETE" });
+}

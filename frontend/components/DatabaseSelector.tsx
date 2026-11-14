@@ -69,7 +69,7 @@ export default function DatabaseSelector({
             Aktif DB
           </span>
           <span className="block truncate font-mono text-sm font-semibold text-white">
-            {active.filename}
+            {active?.filename ?? "Veritabanı Seçilmedi"}
           </span>
         </span>
 

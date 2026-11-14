@@ -1,30 +1,89 @@
-import fastapi
-import uvicorn
-import sqlite3
+"""
+main.py — KOBİ İş Zekası: FastAPI Backend
+==========================================
+Modüller:
+  A) Auth      : register / login / logout / me
+  B) DB Upload : .db / .xlsx / .xls / .csv → SQLite + şema introspection
+  C) History   : Kullanıcı bazlı sorgu geçmişi (sunucu taraflı)
+  D) Query     : Text-to-SQL (Gemini) + Self-Healing döngüsü
+"""
+
 import hashlib
-import secrets
-import os
-import shutil
 import json
+import os
+import re
+import secrets
+import shutil
+import sqlite3
+import tempfile
 import threading
-from pathlib import Path
 from datetime import datetime, timedelta, timezone
-from fastapi import FastAPI, HTTPException, Header, UploadFile, File, Form, Depends
-from fastapi.middleware.cors import CORSMiddleware
+from pathlib import Path
 from typing import Optional
 
-# ---------------------------------------------------------------------------
-# Config
-# ---------------------------------------------------------------------------
-DATA_DIR = Path("./user_data")
-AUTH_FILE = Path("./auth.json")
+from dotenv import load_dotenv
+load_dotenv()
 
+import uvicorn
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    Header,
+    HTTPException,
+    UploadFile,
+)
+from fastapi.middleware.cors import CORSMiddleware
+
+# ---------------------------------------------------------------------------
+# Opsiyonel bağımlılıklar (pandas / google-genai yoksa graceful degrade)
+# ---------------------------------------------------------------------------
+try:
+    import pandas as pd
+    PANDAS_OK = True
+except ImportError:
+    PANDAS_OK = False
+
+try:
+    from google import genai as _genai_module
+    from google.genai import types
+    _genai_types = types
+    GEMINI_OK = True
+except ImportError:
+    GEMINI_OK = False
+    types = None
+    _genai_types = None
+
+# ---------------------------------------------------------------------------
+# Konfigürasyon
+# ---------------------------------------------------------------------------
+DATA_DIR  = Path("./user_data")   # kullanıcı DB dizinleri
+AUTH_FILE = Path("./auth.json")   # kullanıcı + oturum verisi
+GEMINI_MODEL = "gemini-2.5-flash"
+MAX_RETRIES = 1                   # Self-Healing döngüsü
+
+# Ortam değişkeninden API anahtarı al (yoksa /api/query devre dışı)
+_GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+# Yeni SDK: istemci nesnesi (lazy, her sorgu için oluşturulur)
+_gemini_client: "object | None" = None
+
+def _get_gemini_client():
+    """Thread-safe Gemini istemcisi döndürür (google-genai SDK)."""
+    global _gemini_client
+    if _gemini_client is None and GEMINI_OK and _GEMINI_API_KEY:
+        _gemini_client = _genai_module.Client(api_key=_GEMINI_API_KEY)
+    return _gemini_client
+
+# ---------------------------------------------------------------------------
+# Thread-safe kilit
+# ---------------------------------------------------------------------------
 _lock = threading.Lock()
 
 # ---------------------------------------------------------------------------
-# App
+# FastAPI uygulaması
 # ---------------------------------------------------------------------------
-app = FastAPI(title="Bitirme Tezi API")
+app = FastAPI(title="KOBİ İş Zekası API", version="2.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -41,11 +100,18 @@ app.add_middleware(
 async def startup():
     DATA_DIR.mkdir(exist_ok=True)
     if not AUTH_FILE.exists():
-        AUTH_FILE.write_text(json.dumps({"users": {}, "sessions": {}}))
+        AUTH_FILE.write_text(
+            json.dumps({"users": {}, "sessions": {}}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
 
-# ---------------------------------------------------------------------------
-# Helpers — auth.json
-# ---------------------------------------------------------------------------
+
+# ===========================================================================
+# YARDIMCI FONKSİYONLAR
+# ===========================================================================
+
+# ── auth.json I/O ──────────────────────────────────────────────────────────
+
 def load_auth() -> dict:
     with _lock:
         return json.loads(AUTH_FILE.read_text(encoding="utf-8"))
@@ -53,12 +119,18 @@ def load_auth() -> dict:
 
 def save_auth(data: dict) -> None:
     with _lock:
-        AUTH_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        AUTH_FILE.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
 
+
+# ── Şifreleme ──────────────────────────────────────────────────────────────
 
 def _hash_password(salt: str, password: str) -> str:
     return hashlib.sha256((salt + password).encode()).hexdigest()
 
+
+# ── Zaman ──────────────────────────────────────────────────────────────────
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -68,13 +140,16 @@ def _expires_iso(days: int = 30) -> str:
     return (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
 
 
+# ── Oturum ─────────────────────────────────────────────────────────────────
+
 def _create_session(user_id: str) -> str:
     token = secrets.token_urlsafe(32)
     data = load_auth()
-    # Remove expired sessions (cleanup)
     now = datetime.now(timezone.utc)
+    # Süresi dolmuş oturumları temizle
     data["sessions"] = {
-        t: s for t, s in data["sessions"].items()
+        t: s
+        for t, s in data["sessions"].items()
         if datetime.fromisoformat(s["expires_at"]) > now
     }
     data["sessions"][token] = {
@@ -92,11 +167,9 @@ def get_user_from_token(token: Optional[str]) -> Optional[dict]:
     session = data["sessions"].get(token)
     if not session:
         return None
-    expires_at = datetime.fromisoformat(session["expires_at"])
-    if datetime.now(timezone.utc) > expires_at:
+    if datetime.now(timezone.utc) > datetime.fromisoformat(session["expires_at"]):
         return None
-    user = data["users"].get(session["user_id"])
-    return user
+    return data["users"].get(session["user_id"])
 
 
 def _require_user(authorization: Optional[str] = Header(default=None)) -> dict:
@@ -109,89 +182,180 @@ def _require_user(authorization: Optional[str] = Header(default=None)) -> dict:
     return user
 
 
-def _get_token_from_header(authorization: Optional[str] = Header(default=None)) -> str:
-    if authorization and authorization.startswith("Bearer "):
-        return authorization[7:]
-    raise HTTPException(status_code=401, detail="Authorization başlığı eksik.")
+# ── Şema Introspection ─────────────────────────────────────────────────────
+
+def _read_schema(db_path: Path) -> list[dict]:
+    """
+    SQLite veritabanındaki tüm tabloları ve sütunlarını okur.
+    Dönen format:
+      [{"table": "Musteriler", "columns": [{"name": "MusteriID", "type": "INTEGER"}, ...]}, ...]
+    """
+    if not db_path.exists():
+        return []
+    try:
+        conn = sqlite3.connect(str(db_path))
+        cur = conn.cursor()
+        tables = cur.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
+        ).fetchall()
+        schema = []
+        for (table_name,) in tables:
+            cols = cur.execute(f"PRAGMA table_info(\"{table_name}\")").fetchall()
+            schema.append({
+                "table": table_name,
+                "columns": [{"name": c[1], "type": c[2]} for c in cols],
+            })
+        conn.close()
+        return schema
+    except Exception:
+        return []
 
 
-# ---------------------------------------------------------------------------
-# Auth Endpoints
-# ---------------------------------------------------------------------------
+def _schema_to_text(schema: list[dict]) -> str:
+    """Şemayı LLM prompt'una eklenecek metin formatına çevirir."""
+    lines = []
+    for t in schema:
+        col_defs = ", ".join(f"{c['name']} {c['type']}" for c in t["columns"])
+        lines.append(f"CREATE TABLE {t['table']} ({col_defs});")
+    return "\n".join(lines)
+
+
+# ── Excel / CSV → SQLite dönüştürücü ──────────────────────────────────────
+
+def _convert_to_sqlite(src: Path, dest: Path) -> list[dict]:
+    """
+    .xlsx / .xls / .csv dosyasını SQLite'a dönüştürür.
+    Her sheet / dosya ayrı bir tablo olarak kaydedilir.
+    Dönüştürülen şemayı döndürür.
+    """
+    if not PANDAS_OK:
+        raise HTTPException(
+            status_code=503,
+            detail="Excel/CSV dönüştürme için pandas kurulu değil. Lütfen .db dosyası yükleyin.",
+        )
+
+    ext = src.suffix.lower()
+    conn = sqlite3.connect(str(dest))
+    try:
+        if ext == ".csv":
+            try:
+                df = pd.read_csv(src, encoding="utf-8-sig")
+            except UnicodeDecodeError:
+                df = pd.read_csv(src, encoding="latin1")
+            # Tablo adı: orijinal dosya adından türetilir, özel karakter temizlenir
+            tbl = re.sub(r"[^\w]", "_", src.stem) or "veri"
+            df.to_sql(tbl, conn, if_exists="replace", index=False)
+        elif ext in (".xlsx", ".xls"):
+            engine = "openpyxl" if ext == ".xlsx" else "xlrd"
+            xl = pd.ExcelFile(src, engine=engine)
+            for sheet in xl.sheet_names:
+                df = xl.parse(sheet)
+                tbl = re.sub(r"[^\w]", "_", sheet) or f"sheet_{sheet}"
+                df.to_sql(tbl, conn, if_exists="replace", index=False)
+        else:
+            raise HTTPException(status_code=400, detail="Desteklenmeyen dosya formatı.")
+    finally:
+        conn.close()
+
+    return _read_schema(dest)
+
+
+# ── SQL güvenlik kontrolü ──────────────────────────────────────────────────
+
+_FORBIDDEN = re.compile(
+    r"\b(DROP|DELETE|UPDATE|INSERT|ALTER|CREATE|TRUNCATE|REPLACE|ATTACH|DETACH)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_safe_sql(sql: str) -> bool:
+    return not bool(_FORBIDDEN.search(sql))
+
+
+# ── Kullanıcıya ait DB kaydını bul ────────────────────────────────────────
+
+def _find_db_record(user: dict, db_id: str) -> dict:
+    for db in user.get("databases", []):
+        if db["id"] == db_id:
+            return db
+    raise HTTPException(status_code=404, detail="Veritabanı bulunamadı.")
+
+
+# ── Sorgu geçmişi dosya yolu ───────────────────────────────────────────────
+
+def _history_path(user_id: str) -> Path:
+    return DATA_DIR / user_id / "history.json"
+
+
+def _load_history(user_id: str) -> list[dict]:
+    p = _history_path(user_id)
+    if not p.exists():
+        return []
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+
+
+def _save_history(user_id: str, entries: list[dict]) -> None:
+    p = _history_path(user_id)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    # Sadece son 100 kaydı sakla
+    p.write_text(json.dumps(entries[:100], ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+# ===========================================================================
+# A) AUTH ENDPOINT'LERİ  (değişmedi, olduğu gibi korundu)
+# ===========================================================================
 
 @app.post("/api/auth/register")
 async def register(body: dict):
-    email = body.get("email", "").strip().lower()
+    email    = body.get("email", "").strip().lower()
     password = body.get("password", "")
-    company = body.get("company", "").strip()
+    company  = body.get("company", "").strip()
 
     if not email or not password:
         raise HTTPException(status_code=400, detail="E-posta ve şifre zorunludur.")
 
     data = load_auth()
-
-    # Check duplicate email
     for u in data["users"].values():
         if u["email"].lower() == email:
             raise HTTPException(status_code=400, detail="Bu e-posta adresi zaten kayıtlı.")
 
-    salt = secrets.token_hex(16)
+    salt          = secrets.token_hex(16)
     password_hash = _hash_password(salt, password)
-    user_id = secrets.token_urlsafe(16)
+    user_id       = secrets.token_urlsafe(16)
 
-    # Create user directory
     user_dir = DATA_DIR / user_id
     user_dir.mkdir(parents=True, exist_ok=True)
 
     new_user = {
-        "id": user_id,
-        "email": email,
-        "company": company,
-        "password_hash": password_hash,
-        "salt": salt,
-        "created_at": _now_iso(),
-        "databases": [],
+        "id": user_id, "email": email, "company": company,
+        "password_hash": password_hash, "salt": salt,
+        "created_at": _now_iso(), "databases": [],
     }
     data["users"][user_id] = new_user
     save_auth(data)
 
     token = _create_session(user_id)
-
-    return {
-        "token": token,
-        "user": {"id": user_id, "email": email, "company": company},
-    }
+    return {"token": token, "user": {"id": user_id, "email": email, "company": company}}
 
 
 @app.post("/api/auth/login")
 async def login(body: dict):
-    email = body.get("email", "").strip().lower()
+    email    = body.get("email", "").strip().lower()
     password = body.get("password", "")
 
     if not email or not password:
         raise HTTPException(status_code=400, detail="E-posta ve şifre zorunludur.")
 
     data = load_auth()
-
-    user = None
-    for u in data["users"].values():
-        if u["email"].lower() == email:
-            user = u
-            break
-
-    if user is None:
-        raise HTTPException(status_code=401, detail="E-posta veya şifre hatalı.")
-
-    expected_hash = _hash_password(user["salt"], password)
-    if expected_hash != user["password_hash"]:
+    user = next((u for u in data["users"].values() if u["email"].lower() == email), None)
+    if user is None or _hash_password(user["salt"], password) != user["password_hash"]:
         raise HTTPException(status_code=401, detail="E-posta veya şifre hatalı.")
 
     token = _create_session(user["id"])
-
-    return {
-        "token": token,
-        "user": {"id": user["id"], "email": user["email"], "company": user["company"]},
-    }
+    return {"token": token, "user": {"id": user["id"], "email": user["email"], "company": user["company"]}}
 
 
 @app.post("/api/auth/logout")
@@ -201,26 +365,37 @@ async def logout(authorization: Optional[str] = Header(default=None)):
         token = authorization[7:]
     if not token:
         raise HTTPException(status_code=401, detail="Authorization başlığı eksik.")
-
     data = load_auth()
     if token in data["sessions"]:
         del data["sessions"][token]
         save_auth(data)
-
     return {"message": "Başarıyla çıkış yapıldı."}
 
 
 @app.get("/api/auth/me")
 async def me(user: dict = Depends(_require_user)):
+    # Şemayı da ekleyerek taze veri döndür
+    data         = load_auth()
+    fresh_user   = data["users"].get(user["id"], user)
+    databases    = fresh_user.get("databases", [])
+    # Her DB'ye şema bilgisi ekle
+    enriched_dbs = []
+    for db in databases:
+        db_path = DATA_DIR / user["id"] / db["saved_as"]
+        schema  = _read_schema(db_path)
+        enriched_dbs.append({**db, "schema": schema})
     return {
         "user": {"id": user["id"], "email": user["email"], "company": user["company"]},
-        "databases": user.get("databases", []),
+        "databases": enriched_dbs,
     }
 
 
-# ---------------------------------------------------------------------------
-# DB Endpoints
-# ---------------------------------------------------------------------------
+# ===========================================================================
+# B) VERİTABANI UPLOAD / LIST / DELETE  (Excel/CSV + Introspection eklendi)
+# ===========================================================================
+
+_ALLOWED_EXTS = {".db", ".xlsx", ".xls", ".csv"}
+
 
 @app.post("/api/db/upload")
 async def upload_db(
@@ -229,80 +404,93 @@ async def upload_db(
     authorization: Optional[str] = Header(default=None),
 ):
     # Auth
-    token = None
-    if authorization and authorization.startswith("Bearer "):
-        token = authorization[7:]
-    user = get_user_from_token(token)
+    token = authorization[7:] if (authorization and authorization.startswith("Bearer ")) else None
+    user  = get_user_from_token(token)
     if user is None:
         raise HTTPException(status_code=401, detail="Geçersiz veya süresi dolmuş oturum.")
 
-    # Validate extension
-    original_filename = file.filename or ""
-    if not original_filename.lower().endswith(".db"):
-        raise HTTPException(status_code=400, detail="Sadece .db uzantılı dosyalar yüklenebilir.")
+    original_filename = (file.filename or "").strip()
+    ext = Path(original_filename).suffix.lower()
 
-    db_id = secrets.token_urlsafe(16)
-    save_filename = f"db_{db_id}.db"
-    user_dir = DATA_DIR / user["id"]
+    if ext not in _ALLOWED_EXTS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Desteklenmeyen dosya türü. İzin verilenler: {', '.join(_ALLOWED_EXTS)}"
+        )
+
+    db_id      = secrets.token_urlsafe(16)
+    save_name  = f"db_{db_id}.db"
+    user_dir   = DATA_DIR / user["id"]
     user_dir.mkdir(parents=True, exist_ok=True)
-    dest_path = user_dir / save_filename
+    dest_path  = user_dir / save_name
 
-    # Save file
+    # Dosyayı geçici konuma kaydet
+    with tempfile.NamedTemporaryFile(delete=False, suffix=ext) as tmp:
+        shutil.copyfileobj(file.file, tmp)
+        tmp_path = Path(tmp.name)
+    file.file.close()
+
     try:
-        with dest_path.open("wb") as f:
-            shutil.copyfileobj(file.file, f)
+        if ext == ".db":
+            # Doğrudan kopyala
+            shutil.move(str(tmp_path), str(dest_path))
+            schema = _read_schema(dest_path)
+        else:
+            # Excel / CSV → SQLite dönüştür
+            schema = _convert_to_sqlite(tmp_path, dest_path)
     finally:
-        file.file.close()
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
 
-    uploaded_at = _now_iso()
-    db_label = label.strip() if label else original_filename
+    # Sadece tablo adlarını kaydet (tam şema /api/auth/me veya /api/db/list ile gelir)
+    table_names = [t["table"] for t in schema]
 
     db_record = {
-        "id": db_id,
-        "filename": original_filename,
-        "saved_as": save_filename,
-        "label": db_label,
-        "uploaded_at": uploaded_at,
+        "id":          db_id,
+        "filename":    original_filename,
+        "saved_as":    save_name,
+        "label":       (label.strip() if label else original_filename),
+        "uploaded_at": _now_iso(),
+        "tables":      table_names,
     }
 
-    # Persist
     data = load_auth()
     data["users"][user["id"]]["databases"].append(db_record)
     save_auth(data)
 
-    return db_record
+    return {**db_record, "schema": schema}
 
 
 @app.get("/api/db/list")
 async def list_dbs(user: dict = Depends(_require_user)):
-    # Re-read fresh data
-    data = load_auth()
+    data       = load_auth()
     fresh_user = data["users"].get(user["id"], {})
-    return {"databases": fresh_user.get("databases", [])}
+    databases  = fresh_user.get("databases", [])
+
+    enriched = []
+    for db in databases:
+        db_path = DATA_DIR / user["id"] / db["saved_as"]
+        schema  = _read_schema(db_path)
+        enriched.append({**db, "schema": schema})
+
+    return {"databases": enriched}
 
 
 @app.delete("/api/db/{db_id}")
 async def delete_db(db_id: str, user: dict = Depends(_require_user)):
-    data = load_auth()
+    data      = load_auth()
     user_data = data["users"].get(user["id"])
     if user_data is None:
         raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı.")
 
-    db_record = None
-    for db in user_data.get("databases", []):
-        if db["id"] == db_id:
-            db_record = db
-            break
-
+    db_record = next((d for d in user_data.get("databases", []) if d["id"] == db_id), None)
     if db_record is None:
         raise HTTPException(status_code=404, detail="Veritabanı bulunamadı.")
 
-    # Delete file
     file_path = DATA_DIR / user["id"] / db_record["saved_as"]
     if file_path.exists():
         file_path.unlink()
 
-    # Remove record
     user_data["databases"] = [d for d in user_data["databases"] if d["id"] != db_id]
     data["users"][user["id"]] = user_data
     save_auth(data)
@@ -310,8 +498,312 @@ async def delete_db(db_id: str, user: dict = Depends(_require_user)):
     return {"message": "Veritabanı başarıyla silindi."}
 
 
-# ---------------------------------------------------------------------------
+@app.get("/api/db/{db_id}/schema")
+async def get_schema(db_id: str, user: dict = Depends(_require_user)):
+    """Tek bir DB'nin anlık şema bilgisini döndürür."""
+    db_record = _find_db_record(user, db_id)
+    db_path   = DATA_DIR / user["id"] / db_record["saved_as"]
+    schema    = _read_schema(db_path)
+    return {"db_id": db_id, "schema": schema}
+
+
+# ===========================================================================
+# C) SORGU GEÇMİŞİ  (sunucu taraflı, kullanıcı bazlı izole)
+# ===========================================================================
+
+@app.get("/api/history")
+async def get_history(user: dict = Depends(_require_user)):
+    """
+    Kullanıcıya özel sorgu geçmişini döndürür (en yeniden eskiye).
+    """
+    return _load_history(user["id"])
+
+
+@app.post("/api/history")
+async def add_history(body: dict, user: dict = Depends(_require_user)):
+    """
+    Yeni bir sorgu geçmişi kaydı ekler.
+
+    Request body:
+      {
+        "query":       "Geçen ay en çok satan 5 ürün?",
+        "db_id":       "abc123",
+        "db_filename": "kobi_satis.db",
+        "sql":         "SELECT ...",
+        "summary":     "En Yüksek Cirolu 5 Ürün",
+        "row_count":   5
+      }
+    """
+    required = ["query", "db_id"]
+    for field in required:
+        if not body.get(field):
+            raise HTTPException(status_code=400, detail=f"'{field}' alanı zorunludur.")
+
+    entry = {
+        "id":          secrets.token_urlsafe(8),
+        "query":       body.get("query", ""),
+        "db_id":       body.get("db_id", ""),
+        "db_filename": body.get("db_filename", ""),
+        "sql":         body.get("sql", ""),
+        "summary":     body.get("summary", ""),
+        "row_count":   body.get("row_count", 0),
+        "created_at":  _now_iso(),
+    }
+
+    history = _load_history(user["id"])
+    history.insert(0, entry)   # en yeni başa
+    _save_history(user["id"], history)
+
+    return entry
+
+
+@app.delete("/api/history")
+async def clear_history(user: dict = Depends(_require_user)):
+    """Kullanıcının tüm sorgu geçmişini siler."""
+    p = _history_path(user["id"])
+    if p.exists():
+        p.unlink()
+    return {"message": "Sorgu geçmişi temizlendi."}
+
+
+@app.delete("/api/history/{entry_id}")
+async def delete_history_entry(entry_id: str, user: dict = Depends(_require_user)):
+    """Tek bir geçmiş kaydını siler."""
+    history = _load_history(user["id"])
+    new_history = [e for e in history if e["id"] != entry_id]
+    if len(new_history) == len(history):
+        raise HTTPException(status_code=404, detail="Geçmiş kaydı bulunamadı.")
+    _save_history(user["id"], new_history)
+    return {"message": "Kayıt silindi."}
+
+
+# ===========================================================================
+# D) TEXT-TO-SQL SORGU ENDPOİNT'İ  (Gemini + Self-Healing döngüsü)
+# ===========================================================================
+
+def _build_prompt(natural_query: str, schema_text: str, error_msg: str = "") -> str:
+    error_section = ""
+    if error_msg:
+        error_section = f"""
+Önceki SQL sorgusu şu hatayı verdi:
+---
+{error_msg}
+---
+Lütfen hatayı düzelterek yeni bir SQL sorgusu üret.
+"""
+    return f"""Sen bir SQLite Text-to-SQL asistanısın. Sadece SELECT sorguları üretebilirsin.
+Kullanıcının sorusunu analiz et ve aşağıdaki şemaya uygun geçerli bir SQLite SELECT sorgusu yaz.
+
+Veritabanı Şeması:
+---
+{schema_text}
+---
+{error_section}
+Kullanıcı Sorusu (Türkçe): {natural_query}
+
+Kurallar:
+- Yalnızca tek bir SELECT sorgusu döndür.
+- DROP, DELETE, UPDATE, INSERT, ALTER içeren sorgular üretme.
+- Tablo ve sütun adlarını şemadaki gibi tam olarak kullan.
+- Türkçe karakter içeren değerleri doğru yaz.
+- Sadece SQL kodu döndür, açıklama ekleme, markdown kullanma.
+"""
+
+
+def _extract_sql(raw: str) -> str:
+    """LLM çıktısından saf SQL kodunu ayıklar."""
+    # ```sql ... ``` bloğu varsa içini al
+    md = re.search(r"```(?:sql)?\s*(.*?)```", raw, re.DOTALL | re.IGNORECASE)
+    if md:
+        return md.group(1).strip()
+    # Yoksa tüm metni temizle
+    return raw.strip()
+
+
+def _run_sql(db_path: Path, sql: str) -> tuple[list[str], list[list]]:
+    """SQL'i çalıştırır. (columns, rows) döndürür."""
+    conn = sqlite3.connect(str(db_path))
+    conn.row_factory = sqlite3.Row
+    try:
+        cur  = conn.execute(sql)
+        rows = cur.fetchall()
+        cols = [d[0] for d in cur.description] if cur.description else []
+        return cols, [list(r) for r in rows]
+    finally:
+        conn.close()
+
+
+@app.post("/api/query")
+async def run_query(body: dict, user: dict = Depends(_require_user)):
+    """
+    Kullanıcının doğal dil sorusunu seçili DB üzerinde SQL'e çevirip çalıştırır.
+
+    Request body:
+      {
+        "query":    "Geçen ay en çok satan 5 ürün nedir?",
+        "db_id":    "abc123"
+      }
+
+    Response:
+      {
+        "sql":            "SELECT ...",
+        "columns":        ["urun", "toplam"],
+        "rows":           [[...], ...],
+        "row_count":      5,
+        "execution_ms":   142,
+        "retries":        0,
+        "schema":         [...],
+        "natural_summary": "..."
+      }
+    """
+    natural_query = (body.get("query") or "").strip()
+    db_id         = (body.get("db_id") or "").strip()
+
+    if not natural_query:
+        raise HTTPException(status_code=400, detail="'query' alanı zorunludur.")
+    if not db_id:
+        raise HTTPException(status_code=400, detail="'db_id' alanı zorunludur.")
+
+    # DB kaydını ve dosyasını doğrula
+    db_record = _find_db_record(user, db_id)
+    db_path   = DATA_DIR / user["id"] / db_record["saved_as"]
+    if not db_path.exists():
+        raise HTTPException(status_code=404, detail="Veritabanı dosyası sunucuda bulunamadı.")
+
+    # Şemayı oku
+    schema      = _read_schema(db_path)
+    schema_text = _schema_to_text(schema)
+
+    # Gemini yoksa veya API anahtarı tanımlı değilse mock SQL döndür
+    if not GEMINI_OK or not _GEMINI_API_KEY:
+        mock_sql = f"-- GEMINI_API_KEY tanımlı değil\nSELECT * FROM {schema[0]['table'] if schema else 'tablo'} LIMIT 10;"
+        return {
+            "sql":             mock_sql,
+            "columns":         [],
+            "rows":            [],
+            "row_count":       0,
+            "execution_ms":    0,
+            "retries":         0,
+            "schema":          schema,
+            "natural_summary": "Gemini API anahtarı tanımlı değil. Lütfen GEMINI_API_KEY ortam değişkenini ayarlayın.",
+            "error":           "GEMINI_API_KEY eksik",
+        }
+
+    # ── Self-Healing Text-to-SQL döngüsü ─────────────────────────────────
+    client     = _get_gemini_client()
+    sql        = ""
+    error_msg  = ""
+    columns: list[str] = []
+    rows: list[list]   = []
+    retries    = 0
+    import time
+    t_start    = time.time()
+
+    # Düşünme (thinking) kapalı, hızlı yanıt için yapılandırma (15 sn zaman aşımı)
+    _gen_config = types.GenerateContentConfig(
+        temperature=0.1,
+        thinking_config=types.ThinkingConfig(thinking_budget=0),
+        http_options=types.HttpOptions(timeout=15),
+    )
+
+    for attempt in range(MAX_RETRIES + 1):
+        retries = attempt
+
+        # 1. Prompt oluştur ve SQL üret
+        prompt = _build_prompt(natural_query, schema_text, error_msg)
+        try:
+            resp = client.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=prompt,
+                config=_gen_config,
+            )
+            sql = _extract_sql(resp.text)
+        except Exception as e:
+            raise HTTPException(status_code=502, detail=f"Gemini API hatası: {str(e)}")
+
+        # 2. Güvenlik kontrolü
+        if not _is_safe_sql(sql):
+            raise HTTPException(
+                status_code=400,
+                detail="Güvenlik ihlali: Yalnızca SELECT sorguları çalıştırılabilir."
+            )
+
+        # 3. SQL'i çalıştır
+        try:
+            columns, rows = _run_sql(db_path, sql)
+            error_msg = ""
+            break  # başarılı
+        except sqlite3.Error as e:
+            error_msg = str(e)
+            if attempt == MAX_RETRIES:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"SQL {MAX_RETRIES} denemede düzeltilemedi. Son hata: {error_msg}"
+                )
+
+    execution_ms = int((time.time() - t_start) * 1000)
+
+    # 4. Yönetici Özeti üret — 3-4 madde, karar destek odaklı (opsiyonel, hata olursa atla)
+    natural_summary = ""
+    try:
+        # İlk 10 satırı özet için hazırla
+        preview_rows = rows[:10]
+        preview_text = ""
+        if columns and preview_rows:
+            header = " | ".join(columns)
+            data_lines = [" | ".join(str(v) for v in row) for row in preview_rows]
+            preview_text = header + "\n" + "\n".join(data_lines)
+
+        summary_prompt = (
+            f"Sen bir iş zekası analistisin. Aşağıdaki sorgu sonucunu analiz et ve "
+            f"yöneticiye karar destek odaklı, kısa ve net bir Yönetici Özeti (Executive Summary) yaz.\n\n"
+            f"Kullanıcının sorusu: {natural_query}\n"
+            f"Toplam {len(rows)} kayıt döndü.\n"
+            f"{'İlk kayıtlar:' + chr(10) + preview_text if preview_text else ''}\n\n"
+            f"Kurallar:\n"
+            f"- Tam olarak 3-4 madde yaz, her madde '• ' ile başlasın.\n"
+            f"- Her madde max 1 cümle, açık ve ölçülebilir bir bulgu veya öneride bulunsun.\n"
+            f"- Türkçe yaz, teknik jargon kullanma.\n"
+            f"- Sadece maddeleri döndür, başlık veya ek açıklama ekleme.\n"
+        )
+        summary_resp = client.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=summary_prompt,
+            config=_gen_config,
+        )
+        natural_summary = summary_resp.text.strip()
+    except Exception:
+        pass
+
+    # 5. Sorgu geçmişini otomatik kaydet (sunucu taraflı)
+    history_entry = {
+        "id":          secrets.token_urlsafe(8),
+        "query":       natural_query,
+        "db_id":       db_id,
+        "db_filename": db_record["filename"],
+        "sql":         sql,
+        "summary":     natural_summary,
+        "row_count":   len(rows),
+        "created_at":  _now_iso(),
+    }
+    history = _load_history(user["id"])
+    history.insert(0, history_entry)
+    _save_history(user["id"], history)
+
+    return {
+        "sql":             sql,
+        "columns":         columns,
+        "rows":            rows,
+        "row_count":       len(rows),
+        "execution_ms":    execution_ms,
+        "retries":         retries,
+        "schema":          schema,
+        "natural_summary": natural_summary,
+    }
+
+
+# ===========================================================================
 # Run
-# ---------------------------------------------------------------------------
+# ===========================================================================
 if __name__ == "__main__":
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
