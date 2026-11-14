@@ -88,21 +88,21 @@ export default function AuthPage() {
   };
 
   return (
-    <div className="min-h-screen flex">
+    <div className="min-h-screen flex bg-[#090D16]">
       {/* ── Sol: Marka paneli ──────────────────────────────────── */}
-      <div className="hidden lg:flex lg:w-1/2 flex-col justify-between bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950 p-12 relative overflow-hidden">
+      <div className="hidden lg:flex lg:w-1/2 flex-col justify-between border-r border-slate-800 bg-[#0B1120] p-12 relative overflow-hidden">
         {/* Dekoratif bloblar */}
         <div className="pointer-events-none absolute inset-0">
-          <div className="absolute -top-32 -right-32 h-96 w-96 rounded-full bg-blue-600/20 blur-3xl" />
-          <div className="absolute bottom-0 left-0 h-64 w-80 rounded-full bg-indigo-500/15 blur-3xl" />
+          <div className="absolute -top-32 -right-32 h-96 w-96 rounded-full bg-blue-600/15 blur-3xl" />
+          <div className="absolute bottom-0 left-0 h-64 w-80 rounded-full bg-indigo-500/10 blur-3xl" />
         </div>
 
         <div className="relative">
           {/* Logo */}
           <div className="flex items-center gap-3">
-            <div className="relative flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 shadow-lg shadow-blue-900/40">
+            <div className="relative flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600 border border-blue-400/30 shadow-lg shadow-blue-600/25">
               <BarChart3 className="h-6 w-6 text-white" />
-              <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-400 text-[9px] font-bold text-white shadow">
+              <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 text-[9px] font-bold text-white shadow">
                 AI
               </span>
             </div>
@@ -121,7 +121,7 @@ export default function AuthPage() {
           <div>
             <h2 className="text-3xl font-bold text-white leading-tight">
               İşletmenizin verilerini{" "}
-              <span className="bg-gradient-to-r from-blue-400 to-indigo-300 bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-blue-400 via-sky-300 to-indigo-300 bg-clip-text text-transparent">
                 doğal dilde
               </span>{" "}
               sorgulayın
@@ -136,7 +136,7 @@ export default function AuthPage() {
           <ul className="space-y-3">
             {FEATURES.map((f) => (
               <li key={f.text} className="flex items-center gap-3">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/5 text-base">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-800 bg-[#0F172A] text-base">
                   {f.icon}
                 </span>
                 <span className="text-sm text-slate-300">{f.text}</span>
@@ -154,18 +154,18 @@ export default function AuthPage() {
       </div>
 
       {/* ── Sağ: Form paneli ───────────────────────────────────── */}
-      <div className="flex flex-1 flex-col justify-center px-6 py-12 sm:px-12 bg-white">
+      <div className="flex flex-1 flex-col justify-center px-6 py-12 sm:px-12 bg-[#090D16]">
         {/* Mobile logo */}
         <div className="mb-8 flex items-center gap-3 lg:hidden">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 border border-blue-400/30">
             <BarChart3 className="h-5 w-5 text-white" />
           </div>
-          <span className="text-base font-bold text-slate-800">KOBİ İş Zekası</span>
+          <span className="text-base font-bold text-white">KOBİ İş Zekası</span>
         </div>
 
         <div className="mx-auto w-full max-w-sm">
           {/* Tab switcher */}
-          <div className="mb-8 flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+          <div className="mb-8 flex rounded-xl border border-slate-800 bg-[#0F172A] p-1">
             {(["login", "register"] as Mode[]).map((m) => (
               <button
                 key={m}
@@ -173,8 +173,8 @@ export default function AuthPage() {
                 className={clsx(
                   "flex-1 rounded-lg py-2 text-sm font-semibold transition-all duration-150",
                   mode === m
-                    ? "bg-white text-slate-800 shadow-sm"
-                    : "text-slate-500 hover:text-slate-700"
+                    ? "bg-blue-600 text-white shadow-sm"
+                    : "text-slate-400 hover:text-slate-200"
                 )}
               >
                 {m === "login" ? "Giriş Yap" : "Kayıt Ol"}
@@ -184,10 +184,10 @@ export default function AuthPage() {
 
           {/* Başlık */}
           <div className="mb-6">
-            <h2 className="text-2xl font-bold text-slate-900">
+            <h2 className="text-2xl font-bold text-white">
               {mode === "login" ? "Hesabınıza giriş yapın" : "Hesap oluşturun"}
             </h2>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-sm text-slate-400">
               {mode === "login"
                 ? "Şirket veritabanınıza erişmek için giriş yapın."
                 : "KOBİ'niz için ücretsiz hesap oluşturun."}
@@ -199,17 +199,17 @@ export default function AuthPage() {
             {/* Şirket adı (sadece kayıt) */}
             {mode === "register" && (
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                <label className="mb-1.5 block text-xs font-semibold text-slate-300">
                   Şirket / KOBİ Adı
                 </label>
                 <div className="relative">
-                  <Building2 className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Building2 className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
                   <input
                     type="text"
                     value={company}
                     onChange={(e) => setCompany(e.target.value)}
                     placeholder="Örn: Yılmaz Elektronik A.Ş."
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-800 placeholder-slate-400 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100"
+                    className="w-full rounded-xl border border-slate-700 bg-[#0F172A] py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                   />
                 </div>
               </div>
@@ -217,41 +217,41 @@ export default function AuthPage() {
 
             {/* E-posta */}
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-300">
                 E-posta Adresi
               </label>
               <div className="relative">
-                <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="ornek@sirket.com"
                   autoComplete="email"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-800 placeholder-slate-400 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100"
+                  className="w-full rounded-xl border border-slate-700 bg-[#0F172A] py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                 />
               </div>
             </div>
 
             {/* Şifre */}
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-300">
                 Şifre
               </label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
                 <input
                   type={showPw ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={mode === "register" ? "En az 6 karakter" : "Şifreniz"}
                   autoComplete={mode === "login" ? "current-password" : "new-password"}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-10 text-sm text-slate-800 placeholder-slate-400 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100"
+                  className="w-full rounded-xl border border-slate-700 bg-[#0F172A] py-2.5 pl-10 pr-10 text-sm text-white placeholder-slate-500 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPw((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
                   tabIndex={-1}
                 >
                   {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -261,14 +261,14 @@ export default function AuthPage() {
 
             {/* Hata mesajı */}
             {error && (
-              <div className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">
+              <div className="rounded-xl border border-rose-500/30 bg-rose-950/40 px-4 py-3 text-sm text-rose-300">
                 {error}
               </div>
             )}
 
             {/* Başarı mesajı */}
             {success && (
-              <div className="flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+              <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-950/40 px-4 py-3 text-sm text-emerald-300">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
                 {success}
               </div>
@@ -281,8 +281,8 @@ export default function AuthPage() {
               className={clsx(
                 "flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition-all",
                 isSubmitting
-                  ? "cursor-not-allowed bg-slate-200 text-slate-400"
-                  : "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/25 hover:from-blue-700 hover:to-indigo-700 hover:shadow-lg active:scale-95"
+                  ? "cursor-not-allowed bg-slate-800 text-slate-500"
+                  : "bg-blue-600 text-white shadow-lg shadow-blue-600/25 hover:bg-blue-500 active:scale-95"
               )}
             >
               {isSubmitting ? (
@@ -300,13 +300,13 @@ export default function AuthPage() {
           </form>
 
           {/* Switch mode */}
-          <p className="mt-6 text-center text-sm text-slate-500">
+          <p className="mt-6 text-center text-sm text-slate-400">
             {mode === "login" ? (
               <>
                 Hesabınız yok mu?{" "}
                 <button
                   onClick={() => switchMode("register")}
-                  className="font-semibold text-blue-600 hover:text-blue-700"
+                  className="font-semibold text-blue-400 hover:text-blue-300"
                 >
                   Kayıt olun
                 </button>
@@ -316,7 +316,7 @@ export default function AuthPage() {
                 Zaten hesabınız var mı?{" "}
                 <button
                   onClick={() => switchMode("login")}
-                  className="font-semibold text-blue-600 hover:text-blue-700"
+                  className="font-semibold text-blue-400 hover:text-blue-300"
                 >
                   Giriş yapın
                 </button>

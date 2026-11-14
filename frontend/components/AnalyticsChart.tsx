@@ -47,9 +47,9 @@ const CustomTooltip = ({
         : val.toLocaleString("tr-TR");
 
     return (
-      <div className="rounded-xl border border-slate-100 bg-white px-3 py-2.5 shadow-lg">
-        <p className="mb-1 text-xs font-medium text-slate-500">{label}</p>
-        <p className="text-sm font-bold text-slate-800">{formatted}</p>
+      <div className="rounded-xl border border-slate-700 bg-[#0F172A] px-3 py-2.5 shadow-xl shadow-black/60">
+        <p className="mb-1 text-xs font-medium text-slate-400">{label}</p>
+        <p className="text-sm font-bold text-white">{formatted}</p>
       </div>
     );
   }
@@ -57,8 +57,8 @@ const CustomTooltip = ({
 };
 
 const PALETTE = [
-  "#3b82f6", "#6366f1", "#8b5cf6", "#06b6d4",
-  "#10b981", "#f59e0b", "#ef4444", "#ec4899",
+  "#2563eb", "#3b82f6", "#60a5fa", "#6366f1",
+  "#818cf8", "#06b6d4", "#10b981", "#f59e0b",
 ];
 
 export default function AnalyticsChart({
@@ -79,26 +79,26 @@ export default function AnalyticsChart({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+        <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
           Analitik Grafik
         </span>
-        <div className="flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1">
-          <TrendingUp className="h-3.5 w-3.5 text-blue-600" />
-          <span className="text-xs font-medium text-blue-700">
+        <div className="flex items-center gap-1.5 rounded-full border border-blue-500/30 bg-blue-950/60 px-2.5 py-1">
+          <TrendingUp className="h-3.5 w-3.5 text-blue-400" />
+          <span className="text-xs font-medium text-blue-300">
             {chartType === "line" ? "Trend" : "Karşılaştırma"}
           </span>
         </div>
       </div>
 
       {/* Chart title */}
-      <p className="text-sm font-semibold text-slate-700">{title}</p>
+      <p className="text-sm font-semibold text-slate-200">{title}</p>
 
       {/* Chart */}
-      <div className="h-64 w-full rounded-xl border border-slate-100 bg-gradient-to-b from-slate-50 to-white p-2">
+      <div className="h-64 w-full rounded-xl border border-slate-800 bg-[#0B1120]/70 p-2">
         <ResponsiveContainer width="100%" height="100%">
           {chartType === "line" ? (
             <LineChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
               <XAxis
                 dataKey={xAxisKey}
                 tick={{ fontSize: 10, fill: "#94a3b8" }}
@@ -119,7 +119,7 @@ export default function AnalyticsChart({
                 stroke="#3b82f6"
                 strokeWidth={2.5}
                 dot={{ r: 3, fill: "#3b82f6", strokeWidth: 0 }}
-                activeDot={{ r: 5, fill: "#1d4ed8" }}
+                activeDot={{ r: 5, fill: "#60a5fa" }}
               />
             </LineChart>
           ) : (
@@ -128,7 +128,7 @@ export default function AnalyticsChart({
               margin={{ top: 8, right: 16, bottom: 8, left: 8 }}
               barCategoryGap="28%"
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
               <XAxis
                 dataKey={xAxisKey}
                 tick={{ fontSize: 10, fill: "#94a3b8" }}
@@ -142,18 +142,18 @@ export default function AnalyticsChart({
                 tickLine={false}
                 width={44}
               />
-              <Tooltip content={<CustomTooltip />} cursor={{ fill: "#f1f5f9" }} />
+              <Tooltip content={<CustomTooltip />} cursor={{ fill: "rgba(30, 41, 59, 0.4)" }} />
               <Bar dataKey={valueKey} radius={[6, 6, 0, 0]} maxBarSize={56}>
                 {data.map((_, idx) => (
                   <Cell
                     key={idx}
                     fill={
                       (data[idx][valueKey as keyof ChartDataPoint] as number) === maxVal
-                        ? "#1d4ed8"
+                        ? "#2563eb"
                         : PALETTE[idx % PALETTE.length]
                     }
                     fillOpacity={
-                      (data[idx][valueKey as keyof ChartDataPoint] as number) === maxVal ? 1 : 0.72
+                      (data[idx][valueKey as keyof ChartDataPoint] as number) === maxVal ? 1 : 0.8
                     }
                   />
                 ))}

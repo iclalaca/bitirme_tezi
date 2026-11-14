@@ -85,7 +85,7 @@ export default function HistoryPanel({
       {/* ── Mobile backdrop ───────────────────────────────────────── */}
       {isOpen && (
         <div
-          className="fixed inset-0 z-30 bg-black/30 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-30 bg-black/60 backdrop-blur-sm lg:hidden"
           onClick={onClose}
         />
       )}
@@ -94,26 +94,26 @@ export default function HistoryPanel({
       <aside
         className={`
           history-panel
-          fixed inset-y-0 left-0 z-40 flex w-80 flex-col border-r border-slate-200/80 bg-white
+          fixed inset-y-0 left-0 z-40 flex w-80 flex-col border-r border-slate-800 bg-[#0B1120] text-slate-200
           shadow-xl transition-transform duration-300 ease-in-out
           lg:relative lg:z-0 lg:shadow-none lg:translate-x-0
           ${isOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}
         `}
       >
         {/* ── Header ─────────────────────────────────────────────── */}
-        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-4">
+        <div className="flex items-center justify-between border-b border-slate-800 px-4 py-4 bg-[#0B1120]">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 shadow-sm">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 border border-blue-400/30 text-white shadow-sm">
               <History className="h-4 w-4 text-white" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-800">
+              <h2 className="text-sm font-bold text-white">
                 Sorgu Geçmişi
               </h2>
               {/* Aktif kullanıcıya özel geçmiş etiketi */}
               <span className="flex items-center gap-1 text-[10px] text-slate-400">
                 <UserCircle2 className="h-3 w-3" />
-                <span className="font-medium text-indigo-600">{userAvatar} {userName}</span>
+                <span className="font-medium text-blue-400">{userAvatar} {userName}</span>
                 &nbsp;·&nbsp;{entries.length} kayıt
               </span>
             </div>
@@ -122,7 +122,7 @@ export default function HistoryPanel({
           {/* Close (mobile) */}
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 lg:hidden"
+            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-slate-200 lg:hidden"
             aria-label="Paneli kapat"
           >
             <X className="h-4 w-4" />
@@ -134,14 +134,14 @@ export default function HistoryPanel({
           {entries.length === 0 ? (
             /* Empty state */
             <div className="flex flex-col items-center gap-3 py-16 text-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-50">
-                <Search className="h-6 w-6 text-slate-300" />
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-800 bg-[#0F172A]">
+                <Search className="h-6 w-6 text-slate-500" />
               </div>
               <div>
-                <p className="text-sm font-medium text-slate-500">
+                <p className="text-sm font-medium text-slate-300">
                   Henüz sorgu yok
                 </p>
-                <p className="mt-1 text-xs text-slate-400">
+                <p className="mt-1 text-xs text-slate-500">
                   Bir soru sorduğunuzda burada görünecek.
                 </p>
               </div>
@@ -156,11 +156,11 @@ export default function HistoryPanel({
                       onClick={() => onSelect(entry)}
                       className={`
                         group flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left
-                        transition-all duration-150
+                        transition-all duration-150 border
                         ${
                           isActive
-                            ? "bg-blue-50 ring-1 ring-blue-200"
-                            : "hover:bg-slate-50"
+                            ? "bg-blue-950/60 ring-1 ring-blue-500/40 border-blue-500/30"
+                            : "border-transparent hover:border-slate-800 hover:bg-[#0F172A]"
                         }
                       `}
                     >
@@ -175,17 +175,17 @@ export default function HistoryPanel({
                       <div className="min-w-0 flex-1">
                         <p
                           className={`truncate text-sm font-medium ${
-                            isActive ? "text-blue-700" : "text-slate-700"
+                            isActive ? "text-blue-300" : "text-slate-200 group-hover:text-white"
                           }`}
                         >
                           {entry.query}
                         </p>
                         <div className="mt-1 flex items-center gap-2">
-                          <Clock className="h-3 w-3 text-slate-400" />
+                          <Clock className="h-3 w-3 text-slate-500" />
                           <span className="text-[11px] text-slate-400">
                             {timeAgo(entry.timestamp)}
                           </span>
-                          <span className="text-[11px] text-slate-300">·</span>
+                          <span className="text-[11px] text-slate-600">·</span>
                           <span className="flex items-center gap-1 text-[11px] text-slate-400">
                             <Database className="h-3 w-3" />
                             {entry.databaseName || getDatabaseById(entry.databaseId, userDatabases).filename}
@@ -198,7 +198,7 @@ export default function HistoryPanel({
                         className={`mt-1 h-4 w-4 shrink-0 transition ${
                           isActive
                             ? "text-blue-400"
-                            : "text-slate-300 group-hover:text-slate-400"
+                            : "text-slate-600 group-hover:text-slate-400"
                         }`}
                       />
                     </button>
@@ -211,10 +211,10 @@ export default function HistoryPanel({
 
         {/* ── Footer: clear all ──────────────────────────────────── */}
         {entries.length > 0 && (
-          <div className="border-t border-slate-100 px-4 py-3">
+          <div className="border-t border-slate-800 px-4 py-3 bg-[#0B1120]">
             <button
               onClick={onClear}
-              className="flex w-full items-center justify-center gap-2 rounded-xl py-2 text-xs font-medium text-slate-400 transition hover:bg-red-50 hover:text-red-500"
+              className="flex w-full items-center justify-center gap-2 rounded-xl py-2 text-xs font-medium text-slate-400 transition hover:bg-rose-950/40 hover:text-rose-400"
             >
               <Trash2 className="h-3.5 w-3.5" />
               Geçmişi Temizle

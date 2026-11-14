@@ -109,28 +109,28 @@ export default function DatabaseUploadModal({
     <>
       {/* Backdrop */}
       <div
-        className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm"
+        className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm"
         onClick={handleClose}
       />
 
       {/* Modal */}
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div className="animate-fade-in w-full max-w-md rounded-2xl bg-white shadow-2xl">
+        <div className="animate-fade-in w-full max-w-md rounded-2xl border border-slate-800 bg-[#0F172A] text-slate-100 shadow-2xl shadow-black/80">
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+          <div className="flex items-center justify-between border-b border-slate-800 bg-[#0B1120]/70 px-6 py-4">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 border border-blue-400/30 text-white">
                 <HardDrive className="h-4 w-4 text-white" />
               </div>
               <div>
-                <h2 className="text-sm font-bold text-slate-800">Veritabanı Yükle</h2>
+                <h2 className="text-sm font-bold text-white">Veritabanı Yükle</h2>
                 <p className="text-[10px] text-slate-400">SQLite (.db), Excel (.xlsx/.xls) veya CSV — maks. 60 MB</p>
               </div>
             </div>
             <button
               onClick={handleClose}
               disabled={isUploading}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-40"
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white disabled:opacity-40"
             >
               <X className="h-4 w-4" />
             </button>
@@ -146,10 +146,10 @@ export default function DatabaseUploadModal({
               className={clsx(
                 "relative flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-8 transition-all",
                 isDragging
-                  ? "border-blue-400 bg-blue-50"
+                  ? "border-blue-500 bg-blue-950/40"
                   : file
-                  ? "border-emerald-300 bg-emerald-50"
-                  : "border-slate-200 bg-slate-50 hover:border-blue-300 hover:bg-blue-50/50"
+                  ? "border-emerald-500/50 bg-emerald-950/30"
+                  : "border-slate-700 bg-[#0B1120] hover:border-blue-500/50 hover:bg-[#0B1120]/90"
               )}
             >
               <input
@@ -161,26 +161,26 @@ export default function DatabaseUploadModal({
               />
 
               {success ? (
-                <CheckCircle2 className="h-10 w-10 text-emerald-500" />
+                <CheckCircle2 className="h-10 w-10 text-emerald-400" />
               ) : file ? (
-                <Database className="h-10 w-10 text-emerald-500" />
+                <Database className="h-10 w-10 text-emerald-400" />
               ) : (
-                <Upload className={clsx("h-10 w-10", isDragging ? "text-blue-500" : "text-slate-300")} />
+                <Upload className={clsx("h-10 w-10", isDragging ? "text-blue-400" : "text-slate-500")} />
               )}
 
               {success ? (
-                <p className="text-sm font-semibold text-emerald-700">Yüklendi! ✓</p>
+                <p className="text-sm font-semibold text-emerald-400">Yüklendi! ✓</p>
               ) : file ? (
                 <div className="text-center">
-                  <p className="text-sm font-semibold text-emerald-700">{file.name}</p>
-                  <p className="text-xs text-slate-500">{formatSize(file.size)}</p>
+                  <p className="text-sm font-semibold text-emerald-400">{file.name}</p>
+                  <p className="text-xs text-slate-400">{formatSize(file.size)}</p>
                 </div>
               ) : (
                 <div className="text-center">
-                  <p className="text-sm font-medium text-slate-600">
+                  <p className="text-sm font-medium text-slate-200">
                     .db / .xlsx / .xls / .csv dosyasını sürükleyin veya seçin
                   </p>
-                  <p className="text-xs text-slate-400">Maksimum 60 MB</p>
+                  <p className="text-xs text-slate-500">Maksimum 60 MB</p>
                 </div>
               )}
             </div>
@@ -188,7 +188,7 @@ export default function DatabaseUploadModal({
             {/* Label input */}
             {file && !success && (
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                <label className="mb-1.5 block text-xs font-semibold text-slate-300">
                   Veritabanı Etiketi (isteğe bağlı)
                 </label>
                 <input
@@ -196,14 +196,14 @@ export default function DatabaseUploadModal({
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
                   placeholder="Örn: Satış 2024, Depo DB"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-800 placeholder-slate-400 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100"
+                  className="w-full rounded-xl border border-slate-700 bg-[#0B1120] px-4 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
                 />
               </div>
             )}
 
             {/* Hata */}
             {error && (
-              <div className="flex items-start gap-2 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">
+              <div className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-950/40 px-4 py-3 text-sm text-rose-300">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -215,7 +215,7 @@ export default function DatabaseUploadModal({
                 <button
                   onClick={handleClose}
                   disabled={isUploading}
-                  className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-40"
+                  className="flex-1 rounded-xl border border-slate-700 bg-[#0B1120] py-2.5 text-sm font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:opacity-40"
                 >
                   İptal
                 </button>
@@ -225,8 +225,8 @@ export default function DatabaseUploadModal({
                   className={clsx(
                     "flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold transition-all",
                     !file || isUploading
-                      ? "cursor-not-allowed bg-slate-100 text-slate-400"
-                      : "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/25 hover:from-blue-700 hover:to-indigo-700 active:scale-95"
+                      ? "cursor-not-allowed bg-slate-800 text-slate-500"
+                      : "bg-blue-600 text-white shadow-lg shadow-blue-600/25 hover:bg-blue-500 active:scale-95"
                   )}
                 >
                   {isUploading ? (
