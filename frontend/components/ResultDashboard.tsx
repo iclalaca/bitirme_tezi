@@ -134,15 +134,15 @@ export default function ResultDashboard({
     return (
       <div className="animate-slide-up space-y-5">
         {/* ── Error Status bar ──────────────────────────────── */}
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-rose-500/30 bg-rose-950/40 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3">
           <div className="flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 text-rose-400" />
-            <span className="text-sm font-semibold text-rose-300">
+            <AlertCircle className="h-4 w-4 text-rose-600" />
+            <span className="text-sm font-semibold text-rose-800">
               Sorgu Başarısız
             </span>
           </div>
-          <span className="text-rose-900/60">|</span>
-          <div className="flex items-center gap-1.5 text-xs text-rose-300/80">
+          <span className="text-rose-200">|</span>
+          <div className="flex items-center gap-1.5 text-xs text-rose-700">
             <Clock className="h-3.5 w-3.5" />
             <span>
               {result.executionTimeMs > 0
@@ -150,8 +150,8 @@ export default function ResultDashboard({
                 : "Tamamlanamadı"}
             </span>
           </div>
-          <span className="text-rose-900/60">|</span>
-          <span className="flex items-center gap-1 text-xs text-rose-300/80">
+          <span className="text-rose-200">|</span>
+          <span className="flex items-center gap-1 text-xs text-rose-700">
             <Database className="h-3.5 w-3.5" />
             <span className="font-mono">{databaseFilename}</span>
           </span>
@@ -159,9 +159,9 @@ export default function ResultDashboard({
           {result.sql && (
             <button
               onClick={() => setShowSql((p) => !p)}
-              className="ml-auto flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-[#0F172A] px-3 py-1.5 text-xs font-medium text-rose-300 shadow-sm transition hover:bg-rose-900/30"
+              className="ml-auto flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-700 shadow-sm transition hover:bg-rose-50/80"
             >
-              <Code2 className="h-3.5 w-3.5 text-rose-400" />
+              <Code2 className="h-3.5 w-3.5 text-rose-600" />
               SQL&nbsp;{showSql ? "Gizle" : "Görüntüle"}
               {showSql ? (
                 <ChevronUp className="h-3.5 w-3.5" />
@@ -173,12 +173,12 @@ export default function ResultDashboard({
         </div>
 
         {showSql && result.sql && (
-          <div className="animate-fade-in overflow-hidden rounded-xl border border-slate-800 bg-[#0B1120]">
-            <div className="flex items-center gap-2 border-b border-slate-800 px-4 py-2">
+          <div className="animate-fade-in overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
+            <div className="flex items-center gap-2 border-b border-slate-700 px-4 py-2">
               <span className="h-2.5 w-2.5 rounded-full bg-red-400" />
               <span className="h-2.5 w-2.5 rounded-full bg-yellow-400" />
-              <span className="h-2.5 w-2.5 rounded-full bg-slate-600" />
-              <span className="ml-2 text-xs text-slate-400 font-mono">hata_kaydi.sql</span>
+              <span className="h-2.5 w-2.5 rounded-full bg-slate-500" />
+              <span className="ml-2 text-xs text-slate-400">hata_kaydi.sql</span>
             </div>
             <pre className="sql-code overflow-x-auto p-4 text-rose-400">
               {result.sql}
@@ -186,24 +186,24 @@ export default function ResultDashboard({
           </div>
         )}
 
-        <div className="rounded-2xl border border-rose-500/20 bg-[#0F172A] p-6 shadow-sm">
+        <div className="rounded-2xl border border-rose-200 bg-white p-6 shadow-sm">
           <div className="flex items-start gap-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-950/60 border border-rose-500/30 text-rose-400">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
               <AlertCircle className="h-5 w-5" />
             </div>
             <div className="space-y-2">
-              <h3 className="text-base font-bold text-white">Hata Detayı</h3>
-              <p className="text-sm leading-relaxed text-rose-300 font-mono bg-rose-950/50 p-3 rounded-lg border border-rose-900/60 break-words">
+              <h3 className="text-base font-bold text-slate-900">Hata Detayı</h3>
+              <p className="text-sm leading-relaxed text-rose-700 font-mono bg-rose-50/70 p-3 rounded-lg border border-rose-100 break-words">
                 {errorMessage}
               </p>
-              <div className="pt-2 text-xs text-slate-400 space-y-1">
-                <p className="font-semibold text-slate-300">Öneriler:</p>
-                <ul className="list-disc list-inside space-y-0.5 text-slate-400">
+              <div className="pt-2 text-xs text-slate-500 space-y-1">
+                <p className="font-semibold text-slate-700">Öneriler:</p>
+                <ul className="list-disc list-inside space-y-0.5 text-slate-600">
                   <li>Sorgunuzun seçili veritabanındaki tablolarla ilişkili olduğundan emin olun.</li>
                   <li>Sorunuzu daha sade ve belirgin anahtar kelimelerle ifade etmeyi deneyin.</li>
                   <li>
                     Gemini API anahtarının backend ortamında{" "}
-                    <code className="bg-slate-800 px-1 py-0.5 rounded text-slate-200">GEMINI_API_KEY</code>{" "}
+                    <code className="bg-slate-100 px-1 py-0.5 rounded">GEMINI_API_KEY</code>{" "}
                     olarak tanımlı olduğundan emin olun.
                   </li>
                 </ul>
@@ -310,10 +310,10 @@ export default function ResultDashboard({
           {/* Rapor İndir (PDF / Yazdır) */}
           <button
             onClick={handlePrint}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0F172A] px-3 py-2 text-xs font-medium text-slate-200 shadow-sm transition hover:border-blue-500/50 hover:bg-blue-950/40 hover:text-blue-300 active:scale-95"
+            className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 shadow-sm transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 active:scale-95"
             title="Sayfayı PDF olarak kaydet veya yazdır"
           >
-            <Printer className="h-3.5 w-3.5 text-blue-400" />
+            <Printer className="h-3.5 w-3.5" />
             Rapor İndir (PDF / Yazdır)
           </button>
 
@@ -322,19 +322,19 @@ export default function ResultDashboard({
             onClick={handleCopyReport}
             className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium shadow-sm transition active:scale-95 ${
               copied
-                ? "border-emerald-500/40 bg-emerald-950/40 text-emerald-300"
-                : "border-slate-700 bg-[#0F172A] text-slate-200 hover:border-indigo-500/50 hover:bg-indigo-950/40 hover:text-indigo-300"
+                ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                : "border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
             }`}
             title="Yönetici raporunu panoya kopyala"
           >
             {copied ? (
               <>
-                <Check className="h-3.5 w-3.5 text-emerald-400" />
+                <Check className="h-3.5 w-3.5" />
                 Kopyalandı!
               </>
             ) : (
               <>
-                <Copy className="h-3.5 w-3.5 text-indigo-400" />
+                <Copy className="h-3.5 w-3.5" />
                 Raporu Kopyala
               </>
             )}
@@ -342,34 +342,34 @@ export default function ResultDashboard({
         </div>
 
         {/* ── Status bar ─────────────────────────────────────── */}
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-500/20 bg-emerald-950/30 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-            <span className="text-sm font-semibold text-emerald-300">
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+            <span className="text-sm font-semibold text-emerald-800">
               Sorgu Başarılı
             </span>
           </div>
-          <span className="text-slate-700">|</span>
-          <div className="flex items-center gap-1.5 text-xs text-slate-400">
+          <span className="text-slate-300">|</span>
+          <div className="flex items-center gap-1.5 text-xs text-slate-500">
             <Clock className="h-3.5 w-3.5" />
             <span>{result.executionTimeMs} ms</span>
           </div>
-          <span className="text-slate-700">|</span>
-          <span className="text-xs text-slate-400">
+          <span className="text-slate-300">|</span>
+          <span className="text-xs text-slate-500">
             {result.rows.length} satır döndü
           </span>
-          <span className="text-slate-700">|</span>
-          <span className="flex items-center gap-1 text-xs text-slate-400">
+          <span className="text-slate-300">|</span>
+          <span className="flex items-center gap-1 text-xs text-slate-500">
             <Database className="h-3.5 w-3.5" />
-            <span className="font-mono text-slate-300">{databaseFilename}</span>
+            <span className="font-mono">{databaseFilename}</span>
           </span>
 
           {/* SQL toggle */}
           <button
             onClick={() => setShowSql((p) => !p)}
-            className="ml-auto flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0F172A] px-3 py-1.5 text-xs font-medium text-slate-300 shadow-sm transition hover:bg-slate-800"
+            className="ml-auto flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm transition hover:bg-slate-50"
           >
-            <Code2 className="h-3.5 w-3.5 text-blue-400" />
+            <Code2 className="h-3.5 w-3.5 text-blue-500" />
             SQL&nbsp;{showSql ? "Gizle" : "Görüntüle"}
             {showSql ? (
               <ChevronUp className="h-3.5 w-3.5" />
@@ -381,12 +381,12 @@ export default function ResultDashboard({
 
         {/* ── SQL Block ──────────────────────────────────────── */}
         {showSql && (
-          <div className="animate-fade-in overflow-hidden rounded-xl border border-slate-800 bg-[#0B1120]">
-            <div className="flex items-center gap-2 border-b border-slate-800 px-4 py-2">
+          <div className="animate-fade-in overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
+            <div className="flex items-center gap-2 border-b border-slate-700 px-4 py-2">
               <span className="h-2.5 w-2.5 rounded-full bg-red-400" />
               <span className="h-2.5 w-2.5 rounded-full bg-yellow-400" />
               <span className="h-2.5 w-2.5 rounded-full bg-green-400" />
-              <span className="ml-2 text-xs text-slate-400 font-mono">generated.sql</span>
+              <span className="ml-2 text-xs text-slate-400">generated.sql</span>
             </div>
             <pre className="sql-code overflow-x-auto p-4 text-emerald-400">
               {result.sql}
@@ -411,22 +411,22 @@ export default function ResultDashboard({
         </div>
 
         {/* ── AI Yönetici Özeti Kartı ────────────────────────── */}
-        <div className="relative overflow-hidden rounded-2xl border border-blue-500/20 bg-gradient-to-br from-[#0F172A] via-[#111827] to-[#0B1120] p-5 shadow-lg shadow-blue-950/20">
+        <div className="relative overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-indigo-50 p-5">
           {/* Dekoratif blob */}
-          <div className="pointer-events-none absolute -right-6 -top-6 h-28 w-28 rounded-full bg-blue-600/10 blur-2xl" />
+          <div className="pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-blue-200/40 blur-2xl" />
 
           <div className="relative">
             {/* Başlık satırı */}
             <div className="mb-3 flex items-center gap-2">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 shadow-md shadow-blue-600/25">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 shadow-md shadow-blue-500/25">
                 <Bot className="h-5 w-5 text-white" />
               </div>
               <div className="flex flex-1 items-center gap-2">
-                <Lightbulb className="h-4 w-4 text-amber-400" />
-                <span className="text-sm font-semibold text-white">
+                <Lightbulb className="h-4 w-4 text-amber-500" />
+                <span className="text-sm font-semibold text-slate-800">
                   AI Yönetici Özeti
                 </span>
-                <span className="ml-auto rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-[10px] font-medium text-slate-400 shadow-sm">
+                <span className="ml-auto rounded-full bg-white/70 px-2 py-0.5 text-[10px] font-medium text-slate-500 shadow-sm">
                   ⏱ {result.executionTimeMs} ms
                 </span>
               </div>
@@ -438,9 +438,9 @@ export default function ResultDashboard({
                 {summaryItems.map((item, i) => (
                   <li
                     key={i}
-                    className="flex items-start gap-2.5 rounded-xl border border-slate-800/80 bg-[#0B1120]/80 px-3.5 py-2.5 text-sm leading-relaxed text-slate-200 shadow-sm"
+                    className="flex items-start gap-2 rounded-lg bg-white/60 px-3 py-2 text-sm leading-relaxed text-slate-700 shadow-sm"
                   >
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-600/20 border border-blue-500/30 text-[10px] font-bold text-blue-400">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[10px] font-bold text-blue-700">
                       {i + 1}
                     </span>
                     <span>{item.replace(/^•\s*/, "")}</span>
@@ -448,7 +448,7 @@ export default function ResultDashboard({
                 ))}
               </ul>
             ) : (
-              <p className="text-sm leading-relaxed text-slate-300">
+              <p className="text-sm leading-relaxed text-slate-700">
                 {result.insight || result.summary || "Özet oluşturuluyor..."}
               </p>
             )}

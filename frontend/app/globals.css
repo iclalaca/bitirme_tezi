@@ -13,15 +13,14 @@
   html {
     font-family: var(--font-inter);
     scroll-behavior: smooth;
-    color-scheme: dark;
   }
 
   body {
-    @apply bg-[#090D16] text-slate-100 antialiased;
+    @apply bg-slate-50 text-slate-900 antialiased;
   }
 
   *:focus-visible {
-    @apply outline-none ring-2 ring-blue-500 ring-offset-2 ring-offset-[#090D16];
+    @apply outline-none ring-2 ring-blue-500 ring-offset-2;
   }
 
   /* Custom scrollbar */
@@ -30,13 +29,13 @@
     height: 6px;
   }
   ::-webkit-scrollbar-track {
-    @apply bg-[#090D16];
+    @apply bg-slate-100;
   }
   ::-webkit-scrollbar-thumb {
-    @apply bg-slate-800 rounded-full;
+    @apply bg-slate-300 rounded-full;
   }
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-blue-600/70;
+    @apply bg-slate-400;
   }
 }
 
@@ -45,9 +44,9 @@
   .shimmer {
     background: linear-gradient(
       90deg,
-      #0F172A 0%,
-      #1E293B 50%,
-      #0F172A 100%
+      #f1f5f9 0%,
+      #e2e8f0 50%,
+      #f1f5f9 100%
     );
     background-size: 200% 100%;
     animation: shimmer 1.5s infinite;
@@ -55,20 +54,20 @@
 
   /* Glass morphism */
   .glass {
-    background: rgba(15, 23, 42, 0.75);
+    background: rgba(255, 255, 255, 0.08);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(59, 130, 246, 0.15);
+    border: 1px solid rgba(255, 255, 255, 0.15);
   }
 
   /* Gradient text */
   .gradient-text {
-    @apply bg-gradient-to-r from-blue-400 via-sky-300 to-indigo-300 bg-clip-text text-transparent;
+    @apply bg-gradient-to-r from-blue-400 to-indigo-300 bg-clip-text text-transparent;
   }
 
   /* Card base */
   .card {
-    @apply bg-[#0F172A] rounded-2xl shadow-card border border-slate-800/80;
+    @apply bg-white rounded-2xl shadow-card border border-slate-100;
   }
 }
 
@@ -83,14 +82,11 @@
 .history-panel::-webkit-scrollbar {
   width: 4px;
 }
-.history-panel::-webkit-scrollbar-track {
-  @apply bg-[#0B1120];
-}
 .history-panel::-webkit-scrollbar-thumb {
-  @apply bg-slate-800 rounded-full;
+  @apply bg-slate-200 rounded-full;
 }
 .history-panel::-webkit-scrollbar-thumb:hover {
-  @apply bg-blue-600/70;
+  @apply bg-slate-300;
 }
 
 /* ══════════════════════════════════════════════════════════════════

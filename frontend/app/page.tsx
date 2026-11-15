@@ -47,12 +47,12 @@ function LoadingSkeleton() {
           {[0, 1, 2].map((i) => (
             <span
               key={i}
-              className="h-2 w-2 rounded-full bg-blue-500 animate-bounce"
+              className="h-2 w-2 rounded-full bg-blue-400 animate-bounce"
               style={{ animationDelay: `${i * 0.15}s` }}
             />
           ))}
         </div>
-        <span className="text-sm text-slate-400">
+        <span className="text-sm text-slate-500">
           SQL oluşturuluyor · Veritabanı sorgulanıyor · Sonuçlar analiz ediliyor...
         </span>
       </div>
@@ -63,18 +63,18 @@ function LoadingSkeleton() {
 // ── Uygulama ilk yüklenirken (token kontrol ediliyor) ─────────────
 function BootLoader() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#090D16]">
+    <div className="flex min-h-screen items-center justify-center bg-slate-50">
       <div className="flex flex-col items-center gap-4">
         <div className="flex gap-1.5">
           {[0, 1, 2].map((i) => (
             <span
               key={i}
-              className="h-3 w-3 rounded-full bg-blue-500 animate-bounce"
+              className="h-3 w-3 rounded-full bg-blue-400 animate-bounce"
               style={{ animationDelay: `${i * 0.15}s` }}
             />
           ))}
         </div>
-        <p className="text-sm text-slate-400">Oturum kontrol ediliyor...</p>
+        <p className="text-sm text-slate-500">Oturum kontrol ediliyor...</p>
       </div>
     </div>
   );
@@ -84,12 +84,12 @@ function BootLoader() {
 function NoDatabaseHero({ onUpload }: { onUpload?: () => void }) {
   return (
     <div className="flex flex-col items-center gap-6 py-16 text-center">
-      <div className="relative flex h-20 w-20 items-center justify-center rounded-3xl border border-blue-500/20 bg-[#0F172A] shadow-lg shadow-blue-600/10">
-        <Database className="h-10 w-10 text-blue-500" />
+      <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-gradient-to-br from-blue-100 to-indigo-100 shadow-inner">
+        <Database className="h-10 w-10 text-blue-600" />
       </div>
       <div>
-        <h2 className="text-2xl font-bold text-white">Veritabanı Yükleyin</h2>
-        <p className="mt-2 max-w-lg text-sm text-slate-400">
+        <h2 className="text-2xl font-bold text-slate-800">Veritabanı Yükleyin</h2>
+        <p className="mt-2 max-w-lg text-sm text-slate-500">
           Sorgu yapabilmek için önce şirketinize ait bir SQLite (.db) dosyası yüklemeniz gerekiyor.
           Yüklenen veritabanı tamamen size özel ve izole bir şekilde saklanır.
         </p>
@@ -97,7 +97,7 @@ function NoDatabaseHero({ onUpload }: { onUpload?: () => void }) {
       {onUpload && (
         <button
           onClick={onUpload}
-          className="flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/25 transition hover:bg-blue-500 active:scale-95"
+          className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-md shadow-blue-500/25 transition hover:from-blue-700 hover:to-indigo-700 hover:shadow-lg active:scale-95"
         >
           <Upload className="h-4 w-4" />
           İlk Veritabanımı Yükle
@@ -111,18 +111,18 @@ function NoDatabaseHero({ onUpload }: { onUpload?: () => void }) {
 function WelcomeHero({ dbName }: { dbName: string }) {
   return (
     <div className="flex flex-col items-center gap-6 py-10 text-center">
-      <div className="relative flex h-20 w-20 items-center justify-center rounded-3xl border border-blue-500/20 bg-[#0F172A] shadow-lg shadow-blue-600/10">
-        <Database className="h-10 w-10 text-blue-500" />
+      <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-gradient-to-br from-blue-100 to-indigo-100 shadow-inner">
+        <Database className="h-10 w-10 text-blue-600" />
       </div>
       <div>
-        <h2 className="text-2xl font-bold text-white">Hoş Geldiniz</h2>
-        <p className="mt-2 max-w-lg text-sm text-slate-400">
-          <span className="font-mono font-semibold text-blue-400">{dbName}</span> veritabanınıza
+        <h2 className="text-2xl font-bold text-slate-800">Hoş Geldiniz</h2>
+        <p className="mt-2 max-w-lg text-sm text-slate-500">
+          <span className="font-mono font-semibold text-blue-600">{dbName}</span> veritabanınıza
           bağlısınız. Türkçe doğal dilde sorunuzu yazın — sistem SQL&apos;i otomatik oluşturur ve
           sonucu analitik grafiklerle sunar.
         </p>
       </div>
-      <div className="flex animate-bounce items-center gap-1.5 text-xs text-blue-400/80">
+      <div className="flex animate-bounce items-center gap-1.5 text-xs text-slate-400">
         <ArrowDown className="h-4 w-4" />
         Hızlı sorgu seçin veya sorunuzu yazın
       </div>
@@ -136,7 +136,7 @@ function WelcomeHero({ dbName }: { dbName: string }) {
         ].map((f) => (
           <span
             key={f}
-            className="rounded-full border border-slate-800 bg-[#0F172A]/80 px-3 py-1 text-xs font-medium text-slate-300 shadow-sm"
+            className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600 shadow-sm"
           >
             {f}
           </span>
@@ -379,7 +379,7 @@ export default function HomePage() {
 
   // ── Panel ───────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-[#090D16] text-slate-100">
+    <div className="min-h-screen bg-slate-50">
       <Header
         databases={userDatabases}
         activeDatabaseId={activeDatabaseId}
@@ -407,12 +407,12 @@ export default function HomePage() {
             {/* Mobil geçmiş toggle */}
             <button
               onClick={() => setHistoryOpen(true)}
-              className="flex items-center gap-2 rounded-xl border border-slate-800 bg-[#0F172A] px-4 py-2.5 text-sm font-medium text-slate-300 shadow-sm transition hover:border-blue-500/50 hover:bg-slate-900 lg:hidden"
+              className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 shadow-sm transition hover:border-blue-300 hover:shadow lg:hidden"
             >
-              <History className="h-4 w-4 text-blue-400" />
+              <History className="h-4 w-4 text-blue-500" />
               Sorgu Geçmişi
               {history.length > 0 && (
-                <span className="ml-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-blue-600/30 px-1.5 text-[10px] font-bold text-blue-400">
+                <span className="ml-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-blue-100 px-1.5 text-[10px] font-bold text-blue-700">
                   {history.length}
                 </span>
               )}
@@ -449,15 +449,15 @@ export default function HomePage() {
                     <LoadingSkeleton />
                   ) : result ? (
                     <div className="space-y-3">
-                      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-blue-500/30 bg-blue-950/60 px-4 py-3 shadow-lg shadow-blue-900/20">
-                        <span className="text-blue-300 text-sm">💬 Sorgu:</span>
+                      <div className="flex flex-wrap items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 shadow-md shadow-blue-500/20">
+                        <span className="text-blue-200 text-sm">💬 Sorgu:</span>
                         <span className="flex-1 text-sm font-semibold text-white truncate">
                           &ldquo;{lastQuery}&rdquo;
                         </span>
-                        <span className="shrink-0 rounded-full border border-blue-400/20 bg-blue-900/50 px-2.5 py-0.5 font-mono text-xs font-medium text-blue-200">
+                        <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 font-mono text-xs font-medium text-white">
                           {activeDatabase.filename}
                         </span>
-                        <span className="shrink-0 rounded-full border border-blue-400/20 bg-blue-900/50 px-2.5 py-0.5 text-xs font-medium text-blue-200">
+                        <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-xs font-medium text-white">
                           {result.summary}
                         </span>
                       </div>
@@ -478,10 +478,10 @@ export default function HomePage() {
         </main>
       </div>
 
-      <footer className="mt-16 border-t border-slate-800/80 bg-[#090D16] py-6">
+      <footer className="mt-16 border-t border-slate-200 bg-white py-6">
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="flex items-center justify-center">
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-400">
               YBS Lisans Bitirme Tezi · MCP Destekli Self-Healing Text-to-SQL İş Zekası Motoru
             </p>
           </div>

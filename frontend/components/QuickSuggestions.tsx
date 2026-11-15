@@ -6,11 +6,11 @@ import clsx from "clsx";
 import { QUICK_SUGGESTIONS } from "@/lib/mockData";
 
 const colorMap = {
-  blue:    { pill: "bg-blue-950/60 text-blue-400",    ring: "hover:border-blue-500/50",    badge: "bg-blue-900/40 text-blue-300 border border-blue-500/30" },
-  amber:   { pill: "bg-amber-950/60 text-amber-400",  ring: "hover:border-amber-500/50",   badge: "bg-amber-900/40 text-amber-300 border border-amber-500/30" },
-  emerald: { pill: "bg-emerald-950/60 text-emerald-400", ring: "hover:border-emerald-500/50", badge: "bg-emerald-900/40 text-emerald-300 border border-emerald-500/30" },
-  violet:  { pill: "bg-violet-950/60 text-violet-400", ring: "hover:border-violet-500/50",  badge: "bg-violet-900/40 text-violet-300 border border-violet-500/30" },
-  rose:    { pill: "bg-rose-950/60 text-rose-400",    ring: "hover:border-rose-500/50",    badge: "bg-rose-900/40 text-rose-300 border border-rose-500/30" },
+  blue:    { pill: "bg-blue-50 text-blue-600",    ring: "hover:ring-blue-300",    badge: "bg-blue-100 text-blue-700"   },
+  amber:   { pill: "bg-amber-50 text-amber-600",  ring: "hover:ring-amber-300",   badge: "bg-amber-100 text-amber-700" },
+  emerald: { pill: "bg-emerald-50 text-emerald-600", ring: "hover:ring-emerald-300", badge: "bg-emerald-100 text-emerald-700" },
+  violet:  { pill: "bg-violet-50 text-violet-600", ring: "hover:ring-violet-300",  badge: "bg-violet-100 text-violet-700" },
+  rose:    { pill: "bg-rose-50 text-rose-600",    ring: "hover:ring-rose-300",    badge: "bg-rose-100 text-rose-700"   },
 } as const;
 
 interface QuickSuggestionsProps {
@@ -40,11 +40,11 @@ export default function QuickSuggestions({
               onClick={() => onSelect(s.id, s.label)}
               disabled={disabled}
               className={clsx(
-                "group relative flex flex-col items-start gap-2 rounded-xl border bg-[#0F172A] p-4 text-left transition-all duration-150",
-                "shadow-card hover:shadow-card-hover hover:bg-[#111827]",
+                "group relative flex flex-col items-start gap-2 rounded-xl border-2 bg-white p-4 text-left transition-all duration-150",
+                "shadow-card hover:shadow-card-hover",
                 isActive
-                  ? "border-blue-500 ring-2 ring-blue-500/30 bg-blue-950/30"
-                  : `border-slate-800 ${c.ring}`,
+                  ? "border-blue-500 ring-4 ring-blue-100"
+                  : `border-slate-100 ring-2 ring-transparent ${c.ring}`,
                 disabled && "cursor-not-allowed opacity-60"
               )}
             >
@@ -56,17 +56,17 @@ export default function QuickSuggestions({
               {/* Icon + Label */}
               <div className="flex items-start gap-2.5">
                 <span className="text-2xl leading-none">{s.icon}</span>
-                <span className="text-sm font-semibold leading-snug text-slate-100 group-hover:text-white">
+                <span className="text-sm font-semibold leading-snug text-slate-800 group-hover:text-slate-900">
                   {s.label}
                 </span>
               </div>
 
               {/* Description */}
-              <p className="text-xs leading-relaxed text-slate-400">{s.description}</p>
+              <p className="text-xs leading-relaxed text-slate-500">{s.description}</p>
 
               {/* Active indicator */}
               {isActive && (
-                <span className="absolute right-3 top-3 h-2 w-2 rounded-full bg-blue-400 shadow-[0_0_8px_#38a5f6] animate-pulse" />
+                <span className="absolute right-3 top-3 h-2 w-2 rounded-full bg-blue-500 animate-pulse" />
               )}
             </button>
           );
