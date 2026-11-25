@@ -75,32 +75,39 @@ const TURKISH_CHAR_MAP: Record<string, string> = {
   Ü: "U",
 };
 
-function sanitizeQueryForTitle(query?: string): string {
-  const raw = (query || "").trim();
-  if (!raw) return "Analiz";
-
-  const transliterated = raw.replace(
+function transliterateTurkish(text: string): string {
+  return text.replace(
     /[çÇğĞıİöÖşŞüÜ]/g,
     (ch) => TURKISH_CHAR_MAP[ch] ?? ch
   );
-
-  const normalized = transliterated
-    .replace(/[^a-zA-Z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-
-  const truncated = normalized.slice(0, 40).replace(/-+$/g, "");
-  return truncated || "Analiz";
 }
 
-function buildPrintReportTitle(query?: string, now: Date = new Date()): string {
-  const querySummary = sanitizeQueryForTitle(query);
-  const dd = String(now.getDate()).padStart(2, "0");
-  const mm = String(now.getMonth() + 1).padStart(2, "0");
-  const yyyy = now.getFullYear();
-  const hh = String(now.getHours()).padStart(2, "0");
-  const min = String(now.getMinutes()).padStart(2, "0");
+function formatDatabaseNameForTitle(databaseFilename?: string): string {
+  const withoutExt = (databaseFilename || "").trim().replace(/\.[^/.]+$/, "");
+  const cleaned = transliterateTurkish(withoutExt)
+    .replace(/[\\/:*?"<>|]+/g, "_")
+    .trim();
+  return cleaned || "Veritabani";
+}
 
-  return `Rapor_${querySummary}_${dd}-${mm}-${yyyy}_${hh}-${min}`;
+function extractFirstFourWords(query?: string): string {
+  const raw = (query || "").trim();
+  if (!raw) return "Analiz";
+
+  const words = transliterateTurkish(raw)
+    .replace(/[^a-zA-Z0-9\s]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 4);
+
+  return words.join(" ") || "Analiz";
+}
+
+function buildPrintReportTitle(databaseFilename?: string, query?: string): string {
+  const dbName = formatDatabaseNameForTitle(databaseFilename);
+  const querySummary = extractFirstFourWords(query);
+  return `${dbName} - ${querySummary}`;
 }
 
 export default function ResultDashboard({
@@ -170,7 +177,7 @@ export default function ResultDashboard({
   // ── Yazdır / PDF ──────────────────────────────────────────────────
   const handlePrint = useCallback(() => {
     const previousTitle = document.title || DEFAULT_DOCUMENT_TITLE;
-    document.title = buildPrintReportTitle(result.naturalQuery);
+    document.title = buildPrintReportTitle(databaseFilename, result.naturalQuery);
 
     let restored = false;
     const restoreTitle = () => {
@@ -184,7 +191,7 @@ export default function ResultDashboard({
     const fallbackTimer = window.setTimeout(restoreTitle, 3000);
     window.addEventListener("afterprint", restoreTitle, { once: true });
     window.print();
-  }, [result.naturalQuery]);
+  }, [databaseFilename, result.naturalQuery]);
 
   // ── Hata durumu ───────────────────────────────────────────────────
   if (isError) {
