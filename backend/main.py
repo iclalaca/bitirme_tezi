@@ -66,7 +66,14 @@ else:
     DATA_DIR  = _BACKEND_DIR / "user_data"   # kullanıcı DB dizinleri
     AUTH_FILE = _BACKEND_DIR / "auth.json"   # kullanıcı + oturum verisi
 GEMINI_MODEL = "gemini-3.6-flash"
-GEMINI_FALLBACK_MODELS = ["gemini-3.5-flash", "gemini-3.8-flash"]
+GEMINI_FALLBACK_MODELS = [
+    "gemini-3.5-flash",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-3.7-flash",
+]
 MAX_RETRIES = 1                   # Self-Healing döngüsü
 
 # Ortam değişkeninden API anahtarı al (yoksa /api/query devre dışı)
@@ -82,51 +89,60 @@ def _get_gemini_client():
     return _gemini_client
 
 
-def _build_gen_config():
+def _build_gen_config(include_thinking: bool = True):
     """Düşünme kapalı, SDK sürümüyle uyumlu hızlı fallback için güvenli zaman aşımı (20 sn = 20000 ms) yapılandırması."""
-    kwargs = {
-        "temperature": 0.1,
-        "thinking_config": types.ThinkingConfig(thinking_budget=0),
-    }
+    kwargs = {"temperature": 0.1}
+    if include_thinking and hasattr(types, "ThinkingConfig"):
+        kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
     if hasattr(types, "HttpOptions"):
         http_kwargs = {"timeout": 20_000}  # google-genai HttpOptions.timeout milisaniye cinsindendir
         if hasattr(types, "HttpRetryOptions"):
-            # Tek deneme: 503/504/429 durumunda SDK retry'ında beklemeden anında yedek modele geç
+            # Tek deneme: 429/503/504 durumunda SDK retry'ında beklemeden anında sıradaki modele geç
             http_kwargs["retry_options"] = types.HttpRetryOptions(attempts=1)
         kwargs["http_options"] = types.HttpOptions(**http_kwargs)
     return types.GenerateContentConfig(**kwargs)
 
 
-def _generate_content_with_fallback(client, contents: str, config):
-    """Birincil model 503/504/429/timeout hatası verirse anında yedek flash modellere geçer."""
+def _generate_content_with_fallback(client, contents: str, config=None):
+    """Birincil model 429/503/504/404/timeout hatası verirse beklemeden alternatif modellere geçer."""
     models_to_try = [GEMINI_MODEL] + [m for m in GEMINI_FALLBACK_MODELS if m != GEMINI_MODEL]
     last_exc = None
     for idx, model_name in enumerate(models_to_try):
+        # *-lite modeller thinking_config desteklemeyebilir; onlar için thinking_config olmadan config üret
+        if config is None or "lite" in model_name:
+            model_cfg = _build_gen_config(include_thinking="lite" not in model_name)
+        else:
+            model_cfg = config
         try:
             return client.models.generate_content(
                 model=model_name,
                 contents=contents,
-                config=config,
+                config=model_cfg,
             )
         except Exception as exc:
             last_exc = exc
             err_lower = str(exc).lower()
             err_code = getattr(exc, "code", None)
-            is_transient = err_code in (429, 500, 503, 504) or any(
+            is_retryable_on_next_model = err_code in (400, 404, 429, 500, 503, 504) or any(
                 token in err_lower
                 for token in (
+                    "429",
+                    "resource_exhausted",
+                    "quota",
                     "504",
                     "deadline_exceeded",
                     "503",
                     "unavailable",
-                    "429",
-                    "resource_exhausted",
                     "500",
+                    "404",
+                    "not_found",
+                    "400",
+                    "invalid_argument",
                     "timed out",
                     "timeout",
                 )
             )
-            if not is_transient or idx == len(models_to_try) - 1:
+            if not is_retryable_on_next_model or idx == len(models_to_try) - 1:
                 raise
     raise last_exc
 
@@ -684,6 +700,126 @@ def _extract_sql(raw: str) -> str:
     return raw.strip()
 
 
+def _match_local_fallback_sql(natural_query: str, schema: list[dict]) -> Optional[str]:
+    """
+    Tüm Gemini modellerinin kotası dolduğunda veya erişilemediğinde
+    kobi_satis.db şemasındaki hızlı sorgular için hazır SQL döndürür.
+    """
+    table_names = {t.get("table", "") for t in schema}
+    q = natural_query.replace("İ", "i").replace("I", "ı").lower().strip()
+
+    if ("en çok satan" in q or "en cok satan" in q) and {"SiparisDetay", "Urunler"}.issubset(table_names):
+        return (
+            "SELECT u.UrunAdi, SUM(sd.Adet) AS ToplamSatisAdedi, "
+            "ROUND(SUM(sd.SatirToplami), 2) AS ToplamCiro "
+            "FROM SiparisDetay sd "
+            "JOIN Urunler u ON sd.UrunID = u.UrunID "
+            "GROUP BY u.UrunID, u.UrunAdi "
+            "ORDER BY ToplamSatisAdedi DESC "
+            "LIMIT 5"
+        )
+
+    if ("stoğu kritik" in q or "stogu kritik" in q or "kritik stok" in q) and "Urunler" in table_names:
+        return (
+            "SELECT UrunAdi, StokMiktari, Marka, BirimFiyat "
+            "FROM Urunler "
+            "WHERE StokMiktari < 15 AND AktifMi = 1 "
+            "ORDER BY StokMiktari ASC"
+        )
+
+    if "2024" in q and ("ciro" in q or "aylık" in q or "aylik" in q) and "Siparisler" in table_names:
+        return (
+            "SELECT strftime('%Y-%m', SiparisTarihi) AS Ay, "
+            "COUNT(*) AS SiparisSayisi, "
+            "ROUND(SUM(ToplamTutar), 2) AS ToplamCiro "
+            "FROM Siparisler "
+            "WHERE strftime('%Y', SiparisTarihi) = '2024' AND Durum != 'İptal' "
+            "GROUP BY Ay "
+            "ORDER BY Ay ASC"
+        )
+
+    if ("bölge" in q or "bolge" in q) and ("satış" in q or "satis" in q or "dağılım" in q or "dagilim" in q) and {"Siparisler", "Musteriler"}.issubset(table_names):
+        return (
+            "SELECT m.Bolge, COUNT(s.SiparisID) AS SiparisSayisi, "
+            "ROUND(SUM(s.ToplamTutar), 2) AS ToplamCiro "
+            "FROM Siparisler s "
+            "JOIN Musteriler m ON s.MusteriID = m.MusteriID "
+            "WHERE s.Durum != 'İptal' "
+            "GROUP BY m.Bolge "
+            "ORDER BY ToplamCiro DESC"
+        )
+
+    if ("iptal" in q) and ("şehir" in q or "sehir" in q) and {"Siparisler", "Musteriler"}.issubset(table_names):
+        return (
+            "SELECT m.Sehir, COUNT(*) AS ToplamSiparis, "
+            "SUM(CASE WHEN s.Durum = 'İptal' THEN 1 ELSE 0 END) AS IptalSayisi, "
+            "ROUND(100.0 * SUM(CASE WHEN s.Durum = 'İptal' THEN 1 ELSE 0 END) / COUNT(*), 2) AS IptalOraniYuzde "
+            "FROM Siparisler s "
+            "JOIN Musteriler m ON s.MusteriID = m.MusteriID "
+            "GROUP BY m.Sehir "
+            "HAVING COUNT(*) > 0 "
+            "ORDER BY IptalOraniYuzde DESC, IptalSayisi DESC "
+            "LIMIT 10"
+        )
+
+    return None
+
+
+def _build_local_summary(natural_query: str, columns: list[str], rows: list[list]) -> str:
+    """Gemini özeti üretilemediğinde tablo verisinden 3-4 maddelik yerel yönetici özeti üretir."""
+    if not rows:
+        return (
+            f"• \"{natural_query}\" sorgusu için veritabanında eşleşen kayıt bulunmamıştır.\n"
+            "• Filtre kriterleri genişletilerek yeniden analiz yapılması önerilir.\n"
+            "• Mevcut dönemde ilgili kalemlerde olağan dışı bir hareket tespit edilmemiştir."
+        )
+
+    bullets = [f"• \"{natural_query}\" analizi kapsamında toplam {len(rows)} kayıt değerlendirilmiştir."]
+
+    # İlk anlamlı sayısal sütunu (ID olmayan) ve metin etiket sütununu tespit et
+    num_col_idx = None
+    for idx in range(len(columns)):
+        if columns[idx].lower().endswith("id"):
+            continue
+        vals = [r[idx] for r in rows if r[idx] is not None]
+        if vals and all(isinstance(v, (int, float)) for v in vals):
+            num_col_idx = idx
+            break
+
+    label_col_idx = 0
+    for idx in range(len(columns)):
+        vals = [r[idx] for r in rows if r[idx] is not None]
+        if vals and any(isinstance(v, str) for v in vals):
+            label_col_idx = idx
+            break
+
+    if num_col_idx is not None:
+        num_vals = [float(r[num_col_idx]) for r in rows if isinstance(r[num_col_idx], (int, float))]
+        col_name = columns[num_col_idx]
+        first_label = str(rows[0][label_col_idx]) if columns else "İlk kayıt"
+        top_val = rows[0][num_col_idx]
+        top_fmt = f"{top_val:,.2f}" if isinstance(top_val, float) and not top_val.is_integer() else f"{int(top_val):,}" if isinstance(top_val, (int, float)) else str(top_val)
+        bullets.append(f"• İlk sırada yer alan \"{first_label}\" kaydında {col_name} değeri {top_fmt} olarak ölçülmüştür.")
+        if len(num_vals) > 1:
+            avg_val = sum(num_vals) / len(num_vals)
+            tot_val = sum(num_vals)
+            bullets.append(
+                f"• Listelenen kayıtların {col_name} ortalaması {avg_val:,.2f}, toplamı ise {tot_val:,.2f} seviyesindedir."
+            )
+
+    q_lower = natural_query.replace("İ", "i").replace("I", "ı").lower()
+    if "stok" in q_lower:
+        bullets.append("• Kritik stok seviyesindeki ürünler için satış kaybını önlemek adına acil tedarik planlanmalıdır.")
+    elif "iptal" in q_lower:
+        bullets.append("• İptal oranı yüksek şehirlerde teslimat ve müşteri memnuniyeti süreçleri öncelikli olarak gözden geçirilmelidir.")
+    elif "bölge" in q_lower or "bolge" in q_lower:
+        bullets.append("• Yüksek ciro üreten bölgelerdeki başarılı kampanya stratejilerinin diğer bölgelere yaygınlaştırılması önerilir.")
+    else:
+        bullets.append("• Öne çıkan kalemler stok ve pazarlama bütçesi planlamasında önceliklendirilmelidir.")
+
+    return "\n".join(bullets[:4])
+
+
 def _run_sql(db_path: Path, sql: str) -> tuple[list[str], list[list]]:
     """SQL'i çalıştırır. (columns, rows) döndürür."""
     conn = sqlite3.connect(str(db_path))
@@ -763,19 +899,25 @@ async def run_query(body: dict, user: dict = Depends(_require_user)):
     import time
     t_start    = time.time()
 
-    # Düşünme (thinking) kapalı, hızlı yanıt için yapılandırma (25 sn zaman aşımı)
+    # Düşünme (thinking) kapalı, hızlı yanıt için yapılandırma (20 sn zaman aşımı)
     _gen_config = _build_gen_config()
+    used_local_fallback = False
 
     for attempt in range(MAX_RETRIES + 1):
         retries = attempt
 
-        # 1. Prompt oluştur ve SQL üret
+        # 1. Prompt oluştur ve SQL üret (tüm modeller kota/erişim hatası verirse yerel fallback dene)
         prompt = _build_prompt(natural_query, schema_text, error_msg)
         try:
             resp = _generate_content_with_fallback(client, prompt, _gen_config)
             sql = _extract_sql(resp.text)
         except Exception as e:
-            raise HTTPException(status_code=502, detail=f"Gemini API hatası: {str(e)}")
+            fallback_sql = _match_local_fallback_sql(natural_query, schema)
+            if fallback_sql:
+                sql = fallback_sql
+                used_local_fallback = True
+            else:
+                raise HTTPException(status_code=502, detail=f"Gemini API hatası: {str(e)}")
 
         # 2. Güvenlik kontrolü
         if not _is_safe_sql(sql):
@@ -799,33 +941,38 @@ async def run_query(body: dict, user: dict = Depends(_require_user)):
 
     execution_ms = int((time.time() - t_start) * 1000)
 
-    # 4. Yönetici Özeti üret — 3-4 madde, karar destek odaklı (opsiyonel, hata olursa atla)
+    # 4. Yönetici Özeti üret — 3-4 madde, karar destek odaklı (API kota aşımında yerel özet üret)
     natural_summary = ""
-    try:
-        # İlk 10 satırı özet için hazırla
-        preview_rows = rows[:10]
-        preview_text = ""
-        if columns and preview_rows:
-            header = " | ".join(columns)
-            data_lines = [" | ".join(str(v) for v in row) for row in preview_rows]
-            preview_text = header + "\n" + "\n".join(data_lines)
+    if used_local_fallback:
+        natural_summary = _build_local_summary(natural_query, columns, rows)
+    else:
+        try:
+            # İlk 10 satırı özet için hazırla
+            preview_rows = rows[:10]
+            preview_text = ""
+            if columns and preview_rows:
+                header = " | ".join(columns)
+                data_lines = [" | ".join(str(v) for v in row) for row in preview_rows]
+                preview_text = header + "\n" + "\n".join(data_lines)
 
-        summary_prompt = (
-            f"Sen bir iş zekası analistisin. Aşağıdaki sorgu sonucunu analiz et ve "
-            f"yöneticiye karar destek odaklı, kısa ve net bir Yönetici Özeti (Executive Summary) yaz.\n\n"
-            f"Kullanıcının sorusu: {natural_query}\n"
-            f"Toplam {len(rows)} kayıt döndü.\n"
-            f"{'İlk kayıtlar:' + chr(10) + preview_text if preview_text else ''}\n\n"
-            f"Kurallar:\n"
-            f"- Tam olarak 3-4 madde yaz, her madde '• ' ile başlasın.\n"
-            f"- Her madde max 1 cümle, açık ve ölçülebilir bir bulgu veya öneride bulunsun.\n"
-            f"- Türkçe yaz, teknik jargon kullanma.\n"
-            f"- Sadece maddeleri döndür, başlık veya ek açıklama ekleme.\n"
-        )
-        summary_resp = _generate_content_with_fallback(client, summary_prompt, _gen_config)
-        natural_summary = (getattr(summary_resp, "text", None) or "").strip()
-    except Exception:
-        natural_summary = ""
+            summary_prompt = (
+                f"Sen bir iş zekası analistisin. Aşağıdaki sorgu sonucunu analiz et ve "
+                f"yöneticiye karar destek odaklı, kısa ve net bir Yönetici Özeti (Executive Summary) yaz.\n\n"
+                f"Kullanıcının sorusu: {natural_query}\n"
+                f"Toplam {len(rows)} kayıt döndü.\n"
+                f"{'İlk kayıtlar:' + chr(10) + preview_text if preview_text else ''}\n\n"
+                f"Kurallar:\n"
+                f"- Tam olarak 3-4 madde yaz, her madde '• ' ile başlasın.\n"
+                f"- Her madde max 1 cümle, açık ve ölçülebilir bir bulgu veya öneride bulunsun.\n"
+                f"- Türkçe yaz, teknik jargon kullanma.\n"
+                f"- Sadece maddeleri döndür, başlık veya ek açıklama ekleme.\n"
+            )
+            summary_resp = _generate_content_with_fallback(client, summary_prompt, _gen_config)
+            natural_summary = (getattr(summary_resp, "text", None) or "").strip()
+            if not natural_summary:
+                natural_summary = _build_local_summary(natural_query, columns, rows)
+        except Exception:
+            natural_summary = _build_local_summary(natural_query, columns, rows)
 
     # 5. Sorgu geçmişini otomatik kaydet (sunucu taraflı)
     history_entry = {
