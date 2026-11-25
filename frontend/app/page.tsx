@@ -1,7 +1,7 @@
 // app/page.tsx
 "use client";
 
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import Header from "@/components/Header";
 import SearchBar from "@/components/SearchBar";
 import QuickSuggestions from "@/components/QuickSuggestions";
@@ -17,6 +17,7 @@ import {
   apiGetHistory,
   apiClearHistory,
   type ApiHistoryEntry,
+  type ApiQueryResponse,
 } from "@/lib/api";
 import { Database, ArrowDown, History, Upload } from "lucide-react";
 
@@ -146,6 +147,185 @@ function WelcomeHero({ dbName }: { dbName: string }) {
   );
 }
 
+function buildResponseFromApi(
+  id: string,
+  displayQuery: string,
+  apiResp: ApiQueryResponse
+): MockResponse {
+  const cols = apiResp.columns.map((c) => ({
+    key: c,
+    label: c,
+    type: "text" as const,
+  }));
+
+  const rows = apiResp.rows.map((row) => {
+    const obj: Record<string, string | number> = {};
+    apiResp.columns.forEach((col, i) => {
+      const val = row[i];
+      obj[col] = val === null ? "" : (val as string | number);
+    });
+    return obj;
+  });
+
+  const isNumericVal = (v: unknown) =>
+    typeof v === "number"
+      ? Number.isFinite(v)
+      : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v));
+
+  const isExcludedMetricCol = (colName: string) => {
+    const trimmed = colName.trim();
+    const lower = trimmed.toLowerCase();
+    if (
+      lower === "id" ||
+      lower.endsWith("_id") ||
+      trimmed.endsWith("ID") ||
+      /^(urun|kategori|musteri|siparis|kullanici|bayi|magaza|sepet|odeme)id$/i.test(lower)
+    ) {
+      return true;
+    }
+    const statusCols = new Set([
+      "aktifmi",
+      "aktif",
+      "durum",
+      "status",
+      "isactive",
+      "is_active",
+      "silindimi",
+      "onaylimi",
+    ]);
+    return statusCols.has(lower) || /(?:Mi|Mu|Mı|Mü)$/.test(trimmed);
+  };
+
+  const isPreferredMetricCol = (colName: string) => {
+    const lower = colName.trim().toLowerCase();
+    const preferred = [
+      "stokmiktari",
+      "toplamsatis",
+      "ciro",
+      "iptalorani",
+      "birimfiyat",
+      "toplam",
+      "miktar",
+      "adet",
+      "tutar",
+      "fiyat",
+      "gelir",
+      "kar",
+      "oran",
+      "sayi",
+      "sayisi",
+      "count",
+      "sum",
+      "avg",
+      "total",
+      "revenue",
+      "price",
+      "stock",
+      "amount",
+    ];
+    return preferred.some((kw) => lower === kw || lower.includes(kw));
+  };
+
+  const numericColIndices = apiResp.columns
+    .map((_, idx) => idx)
+    .filter((idx) => rows.some((r) => isNumericVal(Object.values(r)[idx])));
+
+  const validMetricIndices = numericColIndices.filter(
+    (idx) => !isExcludedMetricCol(apiResp.columns[idx])
+  );
+
+  const queryLower = displayQuery.toLocaleLowerCase("tr-TR");
+  const queryMetricRules: Array<{ queryKeywords: string[]; colKeywords: string[] }> = [
+    {
+      queryKeywords: ["stok", "envanter", "depo"],
+      colKeywords: ["stokmiktari", "stok", "stock"],
+    },
+    {
+      queryKeywords: ["iptal", "iade", "oran"],
+      colKeywords: ["iptalorani", "iptal", "oran", "rate", "ratio"],
+    },
+    {
+      queryKeywords: ["ciro", "satış", "satis", "gelir", "kazanç", "kazanc", "hasılat", "hasilat"],
+      colKeywords: ["toplamsatis", "ciro", "tutar", "gelir", "satirtoplami", "revenue", "total"],
+    },
+    {
+      queryKeywords: ["fiyat", "ücret", "ucret", "maliyet"],
+      colKeywords: ["birimfiyat", "fiyat", "price", "maliyet"],
+    },
+    {
+      queryKeywords: ["adet", "miktar", "sayı", "sayi", "kaç", "kac", "sipariş", "siparis"],
+      colKeywords: ["adet", "miktar", "sayi", "sayisi", "count", "amount"],
+    },
+  ];
+
+  const findQueryMatchedMetricIdx = () => {
+    for (const rule of queryMetricRules) {
+      if (rule.queryKeywords.some((qk) => queryLower.includes(qk))) {
+        const matched = validMetricIndices.find((idx) => {
+          const colLower = apiResp.columns[idx].trim().toLocaleLowerCase("tr-TR");
+          return rule.colKeywords.some((ck) => colLower === ck || colLower.includes(ck));
+        });
+        if (matched !== undefined) return matched;
+      }
+    }
+    return undefined;
+  };
+
+  let valueColIdx =
+    findQueryMatchedMetricIdx() ??
+    validMetricIndices.find((idx) => isPreferredMetricCol(apiResp.columns[idx])) ??
+    validMetricIndices[0] ??
+    numericColIndices[0] ??
+    -1;
+  if (valueColIdx === -1) valueColIdx = Math.min(1, Math.max(0, apiResp.columns.length - 1));
+
+  let labelColIdx = apiResp.columns.findIndex(
+    (_, idx) => idx !== valueColIdx && rows.some((r) => !isNumericVal(Object.values(r)[idx]))
+  );
+  if (labelColIdx === -1 && apiResp.columns.length > 1) {
+    labelColIdx = valueColIdx === 0 ? 1 : 0;
+  }
+
+  const chartData = rows.slice(0, 20).map((row, idx) => {
+    const vals = Object.values(row);
+    const rawLabel = labelColIdx >= 0 ? vals[labelColIdx] : null;
+    const label =
+      rawLabel !== null && rawLabel !== undefined && String(rawLabel).trim() !== ""
+        ? String(rawLabel)
+        : rows.length === 1
+        ? apiResp.columns[valueColIdx] ?? "Sonuç"
+        : `Satır ${idx + 1}`;
+    const numVal = Number(vals[valueColIdx] ?? 0);
+    return {
+      name: label,
+      value: Number.isFinite(numVal) ? numVal : 0,
+    };
+  });
+
+  return {
+    id,
+    sql: apiResp.sql,
+    executionTimeMs: apiResp.execution_ms,
+    summary: apiResp.natural_summary || `${apiResp.row_count} kayıt döndü`,
+    insight: apiResp.natural_summary,
+    executiveSummaryItems: apiResp.natural_summary
+      ? apiResp.natural_summary
+          .split("\n")
+          .map((l) => l.trim())
+          .filter((l) => l.length > 0)
+      : [],
+    naturalQuery: displayQuery,
+    columns: cols,
+    rows,
+    chartData,
+    chartTitle: displayQuery.slice(0, 50),
+    chartType: "bar",
+    xAxisKey: "name",
+    valueKey: "value",
+    valueLabel: apiResp.columns[valueColIdx] ?? "Değer",
+  };
+}
+
 // ── Ana Sayfa ─────────────────────────────────────────────────────
 export default function HomePage() {
   const { user, databases: apiDatabases, isLoading: authLoading, isAuthenticated } = useAuth();
@@ -189,40 +369,65 @@ export default function HomePage() {
   // ── Kullanıcıya özel geçmiş ────────────────────────────────────
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
+  const activeHistoryIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    activeHistoryIdRef.current = activeHistoryId;
+  }, [activeHistoryId]);
 
-  // Kullanıcı değişince geçmişi backend'den yükle
+  // Kullanıcı değişince geçmişi backend'den yükle ve localStorage'daki tam verilerle birleştir
   useEffect(() => {
     if (!user) { setHistory([]); return; }
+    const cached = loadHistory(user.id);
+    if (cached.length > 0) {
+      setHistory(cached);
+    }
     apiGetHistory()
       .then((entries) => {
-        // Backend girişlerini HistoryEntry formatına dönüştür
-        const converted: HistoryEntry[] = entries.map((e: ApiHistoryEntry) => ({
-          id: e.id,
-          query: e.query,
-          mockId: e.db_id,
-          databaseId: e.db_id,
-          result: {
+        // Backend girişlerini HistoryEntry formatına dönüştür; localStorage'da tam veri varsa koru
+        const converted: HistoryEntry[] = entries.map((e: ApiHistoryEntry) => {
+          const cachedMatch = cached.find(
+            (c) =>
+              (c.id === e.id || (c.query === e.query && c.databaseId === e.db_id)) &&
+              c.result?.rows?.length > 0
+          );
+          if (cachedMatch) {
+            return {
+              ...cachedMatch,
+              id: e.id,
+              databaseName: e.db_filename || cachedMatch.databaseName,
+              timestamp: new Date(e.created_at),
+            };
+          }
+          return {
             id: e.id,
-            sql: e.sql ?? "",
-            executionTimeMs: 0,
-            summary: e.summary || e.query || "Geçmiş Sorgu",
-            insight: e.summary ?? "",
-            columns: [],
-            rows: [],
-            chartData: [],
-            chartTitle: "",
-            chartType: "bar" as const,
-            xAxisKey: "",
-            valueKey: "",
-          },
-          timestamp: new Date(e.created_at),
-        }));
+            query: e.query,
+            mockId: e.db_id,
+            databaseId: e.db_id,
+            databaseName: e.db_filename,
+            result: {
+              id: e.id,
+              sql: e.sql ?? "",
+              executionTimeMs: 0,
+              summary: e.summary || e.query || "Geçmiş Sorgu",
+              insight: e.summary ?? "",
+              naturalQuery: e.query,
+              columns: [],
+              rows: [],
+              chartData: [],
+              chartTitle: "",
+              chartType: "bar" as const,
+              xAxisKey: "",
+              valueKey: "",
+            },
+            timestamp: new Date(e.created_at),
+          };
+        });
         setHistory(converted);
         saveHistory(user.id, converted);
       })
       .catch(() => {
         // Backend erişilemiyorsa localStorage'a düş
-        setHistory(loadHistory(user.id));
+        setHistory(cached);
       });
     setActiveHistoryId(null);
   }, [user]);
@@ -232,12 +437,18 @@ export default function HomePage() {
   const addToHistory = useCallback(
     (queryText: string, mockId: string, response: MockResponse, databaseId: string) => {
       if (!user) return;
+      const dbFilename = userDatabases.find((d) => d.id === databaseId)?.filename;
+      const trimmedResponse: MockResponse = {
+        ...response,
+        rows: response.rows.slice(0, 100),
+      };
       const entry: HistoryEntry = {
         id: genId(),
         query: queryText,
         mockId,
         databaseId,
-        result: response,
+        databaseName: dbFilename,
+        result: trimmedResponse,
         timestamp: new Date(),
       };
       setHistory((prev) => {
@@ -247,7 +458,7 @@ export default function HomePage() {
       });
       setActiveHistoryId(entry.id);
     },
-    [user]
+    [user, userDatabases]
   );
 
   const runQuery = useCallback(
@@ -261,183 +472,7 @@ export default function HomePage() {
 
       try {
         const apiResp = await apiQuery(displayQuery, activeDatabaseId);
-
-        // Backend columns: string[] → QueryColumn[]
-        const cols = apiResp.columns.map((c) => ({
-          key: c,
-          label: c,
-          type: "text" as const,
-        }));
-
-        // Backend rows: (string|number|null)[][] → Record<string, string|number>[]
-        const rows = apiResp.rows.map((row) => {
-          const obj: Record<string, string | number> = {};
-          apiResp.columns.forEach((col, i) => {
-            const val = row[i];
-            obj[col] = val === null ? "" : (val as string | number);
-          });
-          return obj;
-        });
-
-        // Sayısal sütunu otomatik tespit et (ID ve durum sütunlarını hariç tutarak anlamlı metrik seç)
-        const isNumericVal = (v: unknown) =>
-          typeof v === "number"
-            ? Number.isFinite(v)
-            : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v));
-
-        const isExcludedMetricCol = (colName: string) => {
-          const trimmed = colName.trim();
-          const lower = trimmed.toLowerCase();
-          if (
-            lower === "id" ||
-            lower.endsWith("_id") ||
-            trimmed.endsWith("ID") ||
-            /^(urun|kategori|musteri|siparis|kullanici|bayi|magaza|sepet|odeme)id$/i.test(lower)
-          ) {
-            return true;
-          }
-          const statusCols = new Set([
-            "aktifmi",
-            "aktif",
-            "durum",
-            "status",
-            "isactive",
-            "is_active",
-            "silindimi",
-            "onaylimi",
-          ]);
-          return statusCols.has(lower) || /(?:Mi|Mu|Mı|Mü)$/.test(trimmed);
-        };
-
-        const isPreferredMetricCol = (colName: string) => {
-          const lower = colName.trim().toLowerCase();
-          const preferred = [
-            "stokmiktari",
-            "toplamsatis",
-            "ciro",
-            "iptalorani",
-            "birimfiyat",
-            "toplam",
-            "miktar",
-            "adet",
-            "tutar",
-            "fiyat",
-            "gelir",
-            "kar",
-            "oran",
-            "sayi",
-            "sayisi",
-            "count",
-            "sum",
-            "avg",
-            "total",
-            "revenue",
-            "price",
-            "stock",
-            "amount",
-          ];
-          return preferred.some((kw) => lower === kw || lower.includes(kw));
-        };
-
-        const numericColIndices = apiResp.columns
-          .map((_, idx) => idx)
-          .filter((idx) => rows.some((r) => isNumericVal(Object.values(r)[idx])));
-
-        const validMetricIndices = numericColIndices.filter(
-          (idx) => !isExcludedMetricCol(apiResp.columns[idx])
-        );
-
-        const queryLower = displayQuery.toLocaleLowerCase("tr-TR");
-        const queryMetricRules: Array<{ queryKeywords: string[]; colKeywords: string[] }> = [
-          {
-            queryKeywords: ["stok", "envanter", "depo"],
-            colKeywords: ["stokmiktari", "stok", "stock"],
-          },
-          {
-            queryKeywords: ["iptal", "iade", "oran"],
-            colKeywords: ["iptalorani", "iptal", "oran", "rate", "ratio"],
-          },
-          {
-            queryKeywords: ["ciro", "satış", "satis", "gelir", "kazanç", "kazanc", "hasılat", "hasilat"],
-            colKeywords: ["toplamsatis", "ciro", "tutar", "gelir", "satirtoplami", "revenue", "total"],
-          },
-          {
-            queryKeywords: ["fiyat", "ücret", "ucret", "maliyet"],
-            colKeywords: ["birimfiyat", "fiyat", "price", "maliyet"],
-          },
-          {
-            queryKeywords: ["adet", "miktar", "sayı", "sayi", "kaç", "kac", "sipariş", "siparis"],
-            colKeywords: ["adet", "miktar", "sayi", "sayisi", "count", "amount"],
-          },
-        ];
-
-        const findQueryMatchedMetricIdx = () => {
-          for (const rule of queryMetricRules) {
-            if (rule.queryKeywords.some((qk) => queryLower.includes(qk))) {
-              const matched = validMetricIndices.find((idx) => {
-                const colLower = apiResp.columns[idx].trim().toLocaleLowerCase("tr-TR");
-                return rule.colKeywords.some((ck) => colLower === ck || colLower.includes(ck));
-              });
-              if (matched !== undefined) return matched;
-            }
-          }
-          return undefined;
-        };
-
-        let valueColIdx =
-          findQueryMatchedMetricIdx() ??
-          validMetricIndices.find((idx) => isPreferredMetricCol(apiResp.columns[idx])) ??
-          validMetricIndices[0] ??
-          numericColIndices[0] ??
-          -1;
-        if (valueColIdx === -1) valueColIdx = Math.min(1, Math.max(0, apiResp.columns.length - 1));
-
-        let labelColIdx = apiResp.columns.findIndex(
-          (_, idx) => idx !== valueColIdx && rows.some((r) => !isNumericVal(Object.values(r)[idx]))
-        );
-        if (labelColIdx === -1 && apiResp.columns.length > 1) {
-          labelColIdx = valueColIdx === 0 ? 1 : 0;
-        }
-
-        const chartData = rows.slice(0, 20).map((row, idx) => {
-          const vals = Object.values(row);
-          const rawLabel = labelColIdx >= 0 ? vals[labelColIdx] : null;
-          const label =
-            rawLabel !== null && rawLabel !== undefined && String(rawLabel).trim() !== ""
-              ? String(rawLabel)
-              : rows.length === 1
-              ? apiResp.columns[valueColIdx] ?? "Sonuç"
-              : `Satır ${idx + 1}`;
-          const numVal = Number(vals[valueColIdx] ?? 0);
-          return {
-            name: label,
-            value: Number.isFinite(numVal) ? numVal : 0,
-          };
-        });
-
-        const response: MockResponse = {
-          id: mockId,
-          sql: apiResp.sql,
-          executionTimeMs: apiResp.execution_ms,
-          summary: apiResp.natural_summary || `${apiResp.row_count} kayıt döndü`,
-          insight: apiResp.natural_summary,
-          // Yönetici Özeti maddelerini satırlardan ayır ("• " ile başlayanlar)
-          executiveSummaryItems: apiResp.natural_summary
-            ? apiResp.natural_summary
-                .split("\n")
-                .map((l) => l.trim())
-                .filter((l) => l.length > 0)
-            : [],
-          naturalQuery: displayQuery,
-          columns: cols,
-          rows,
-          chartData,
-          chartTitle: displayQuery.slice(0, 50),
-          chartType: "bar",
-          xAxisKey: "name",
-          valueKey: "value",
-          valueLabel: apiResp.columns[valueColIdx] ?? "Değer",
-        };
+        const response = buildResponseFromApi(mockId, displayQuery, apiResp);
 
         setResult(response);
         addToHistory(displayQuery, mockId, response, activeDatabaseId);
@@ -484,13 +519,55 @@ export default function HomePage() {
     setLastQuery(entry.query);
     setActiveId(entry.mockId);
     setActiveHistoryId(entry.id);
+    activeHistoryIdRef.current = entry.id;
     setQuery(entry.query);
     // Geçmişteki DB, kullanıcı listesinde var mı kontrol et
-    if (userDatabases.some((db) => db.id === entry.databaseId)) {
+    const hasEntryDb = userDatabases.some((db) => db.id === entry.databaseId);
+    if (hasEntryDb) {
       handleDatabaseChange(entry.databaseId);
     }
     setIsLoading(false);
     setHistoryOpen(false);
+
+    // Eski/eksik kayıtta rows boşsa arka planda sorguyu çalıştırıp tablo ve grafiği doldur
+    const targetDbId = hasEntryDb ? entry.databaseId : activeDatabaseId;
+    const queryToRun = entry.query || entry.result.sql;
+    if (entry.result.rows.length === 0 && !entry.result.isError && targetDbId && queryToRun) {
+      apiQuery(queryToRun, targetDbId)
+        .then((apiResp) => {
+          const built = buildResponseFromApi(entry.mockId, entry.query || queryToRun, apiResp);
+          const mergedResult: MockResponse = {
+            ...built,
+            summary: entry.result.summary || built.summary,
+            insight: entry.result.insight || built.insight,
+            executiveSummaryItems:
+              entry.result.executiveSummaryItems && entry.result.executiveSummaryItems.length > 0
+                ? entry.result.executiveSummaryItems
+                : built.executiveSummaryItems,
+          };
+
+          if (activeHistoryIdRef.current === entry.id) {
+            setResult(mergedResult);
+          }
+
+          if (user) {
+            const trimmedForStorage: MockResponse = {
+              ...mergedResult,
+              rows: mergedResult.rows.slice(0, 100),
+            };
+            setHistory((prev) => {
+              const updated = prev.map((item) =>
+                item.id === entry.id ? { ...item, result: trimmedForStorage } : item
+              );
+              saveHistory(user.id, updated);
+              return updated;
+            });
+          }
+        })
+        .catch(() => {
+          // Arka plan yenilemesi başarısız olursa mevcut özet görünümünü koru
+        });
+    }
   };
 
   const handleHistoryClear = () => {

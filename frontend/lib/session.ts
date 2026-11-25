@@ -42,11 +42,31 @@ export function loadHistory(userId: string): HistoryEntry[] {
   }
 }
 
+function trimEntryForStorage(entry: HistoryEntry): HistoryEntry {
+  if (!entry.result?.rows || entry.result.rows.length <= 100) return entry;
+  return {
+    ...entry,
+    result: {
+      ...entry.result,
+      rows: entry.result.rows.slice(0, 100),
+    },
+  };
+}
+
 export function saveHistory(userId: string, entries: HistoryEntry[]) {
   if (typeof window === "undefined") return;
-  // Sadece son 50 kaydı sakla (localStorage limitini aşmamak için)
-  const toSave = entries.slice(0, 50);
-  localStorage.setItem(KEYS.history(userId), JSON.stringify(toSave));
+  // Sadece son 50 kaydı ve her kayıtta en fazla 100 satırı sakla (localStorage limitini aşmamak için)
+  const toSave = entries.slice(0, 50).map(trimEntryForStorage);
+  try {
+    localStorage.setItem(KEYS.history(userId), JSON.stringify(toSave));
+  } catch {
+    // Kota aşılırsa daha az kayıtla tekrar dene
+    try {
+      localStorage.setItem(KEYS.history(userId), JSON.stringify(toSave.slice(0, 15)));
+    } catch {
+      // Sessizce geç
+    }
+  }
 }
 
 export function clearHistory(userId: string) {
