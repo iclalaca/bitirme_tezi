@@ -36,15 +36,12 @@ const CustomTooltip = ({
   label?: string;
 }) => {
   if (active && payload && payload.length) {
-    const val = payload[0].value;
-    const formatted =
-      val > 10000
+    const val = Number(payload[0].value);
+    const formatted = Number.isInteger(val)
+      ? val > 10000
         ? `₺${val.toLocaleString("tr-TR")}`
-        : val < 20
-        ? `${val} adet`
-        : val < 100
-        ? `%${val.toFixed(2)}`
-        : val.toLocaleString("tr-TR");
+        : val.toLocaleString("tr-TR")
+      : val.toLocaleString("tr-TR", { maximumFractionDigits: 4 });
 
     return (
       <div className="rounded-xl border border-slate-100 bg-white px-3 py-2.5 shadow-lg">
@@ -68,13 +65,33 @@ export default function AnalyticsChart({
   xAxisKey,
   valueKey,
 }: AnalyticsChartProps) {
-  const maxVal = Math.max(...data.map((d) => d[valueKey as keyof ChartDataPoint] as number));
+  const numericValues = data
+    .map((d) => Number(d[valueKey as keyof ChartDataPoint]))
+    .filter((n) => Number.isFinite(n));
+  const maxVal = numericValues.length > 0 ? Math.max(...numericValues) : 0;
 
   const axisFormatter = (v: number) => {
     if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
     if (v >= 1_000)     return `${(v / 1_000).toFixed(0)}K`;
+    if (!Number.isInteger(v)) return Number(v.toFixed(3)).toString();
     return String(v);
   };
+
+  if (!data || data.length === 0 || numericValues.length === 0) {
+    return (
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            Analitik Grafik
+          </span>
+        </div>
+        <p className="text-sm font-semibold text-slate-700">{title}</p>
+        <div className="flex h-64 w-full items-center justify-center rounded-xl border border-slate-100 bg-slate-50 text-xs text-slate-400">
+          Bu sorgu sonucu için çizilecek sayısal veri bulunamadı.
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-3">

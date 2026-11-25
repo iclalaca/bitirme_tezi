@@ -58,9 +58,15 @@ except ImportError:
 # ---------------------------------------------------------------------------
 # Konfigürasyon
 # ---------------------------------------------------------------------------
-DATA_DIR  = Path("./user_data")   # kullanıcı DB dizinleri
-AUTH_FILE = Path("./auth.json")   # kullanıcı + oturum verisi
-GEMINI_MODEL = "gemini-2.5-flash"
+_BACKEND_DIR = Path(__file__).resolve().parent
+if os.environ.get("VERCEL"):
+    DATA_DIR  = Path("/tmp/kobi_user_data")
+    AUTH_FILE = Path("/tmp/kobi_auth.json")
+else:
+    DATA_DIR  = _BACKEND_DIR / "user_data"   # kullanıcı DB dizinleri
+    AUTH_FILE = _BACKEND_DIR / "auth.json"   # kullanıcı + oturum verisi
+GEMINI_MODEL = "gemini-3.6-flash"
+GEMINI_FALLBACK_MODELS = ["gemini-3.5-flash", "gemini-3.8-flash"]
 MAX_RETRIES = 1                   # Self-Healing döngüsü
 
 # Ortam değişkeninden API anahtarı al (yoksa /api/query devre dışı)
@@ -75,6 +81,55 @@ def _get_gemini_client():
         _gemini_client = _genai_module.Client(api_key=_GEMINI_API_KEY)
     return _gemini_client
 
+
+def _build_gen_config():
+    """Düşünme kapalı, SDK sürümüyle uyumlu hızlı fallback için güvenli zaman aşımı (20 sn = 20000 ms) yapılandırması."""
+    kwargs = {
+        "temperature": 0.1,
+        "thinking_config": types.ThinkingConfig(thinking_budget=0),
+    }
+    if hasattr(types, "HttpOptions"):
+        http_kwargs = {"timeout": 20_000}  # google-genai HttpOptions.timeout milisaniye cinsindendir
+        if hasattr(types, "HttpRetryOptions"):
+            # Tek deneme: 503/504/429 durumunda SDK retry'ında beklemeden anında yedek modele geç
+            http_kwargs["retry_options"] = types.HttpRetryOptions(attempts=1)
+        kwargs["http_options"] = types.HttpOptions(**http_kwargs)
+    return types.GenerateContentConfig(**kwargs)
+
+
+def _generate_content_with_fallback(client, contents: str, config):
+    """Birincil model 503/504/429/timeout hatası verirse anında yedek flash modellere geçer."""
+    models_to_try = [GEMINI_MODEL] + [m for m in GEMINI_FALLBACK_MODELS if m != GEMINI_MODEL]
+    last_exc = None
+    for idx, model_name in enumerate(models_to_try):
+        try:
+            return client.models.generate_content(
+                model=model_name,
+                contents=contents,
+                config=config,
+            )
+        except Exception as exc:
+            last_exc = exc
+            err_lower = str(exc).lower()
+            err_code = getattr(exc, "code", None)
+            is_transient = err_code in (429, 500, 503, 504) or any(
+                token in err_lower
+                for token in (
+                    "504",
+                    "deadline_exceeded",
+                    "503",
+                    "unavailable",
+                    "429",
+                    "resource_exhausted",
+                    "500",
+                    "timed out",
+                    "timeout",
+                )
+            )
+            if not is_transient or idx == len(models_to_try) - 1:
+                raise
+    raise last_exc
+
 # ---------------------------------------------------------------------------
 # Thread-safe kilit
 # ---------------------------------------------------------------------------
@@ -87,7 +142,8 @@ app = FastAPI(title="KOBİ İş Zekası API", version="2.0.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "https://*.vercel.app"],
+    allow_origins=["http://localhost:3000", "https://iclalacabitirmetezi.vercel.app"],
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -98,7 +154,15 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 @app.on_event("startup")
 async def startup():
-    DATA_DIR.mkdir(exist_ok=True)
+    if os.environ.get("VERCEL"):
+        bundled_data = _BACKEND_DIR / "user_data"
+        bundled_auth = _BACKEND_DIR / "auth.json"
+        if not DATA_DIR.exists() and bundled_data.exists():
+            shutil.copytree(bundled_data, DATA_DIR)
+        if not AUTH_FILE.exists() and bundled_auth.exists():
+            shutil.copy2(bundled_auth, AUTH_FILE)
+
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
     if not AUTH_FILE.exists():
         AUTH_FILE.write_text(
             json.dumps({"users": {}, "sessions": {}}, ensure_ascii=False, indent=2),
@@ -196,7 +260,7 @@ def _read_schema(db_path: Path) -> list[dict]:
         conn = sqlite3.connect(str(db_path))
         cur = conn.cursor()
         tables = cur.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
         ).fetchall()
         schema = []
         for (table_name,) in tables:
@@ -699,12 +763,8 @@ async def run_query(body: dict, user: dict = Depends(_require_user)):
     import time
     t_start    = time.time()
 
-    # Düşünme (thinking) kapalı, hızlı yanıt için yapılandırma (15 sn zaman aşımı)
-    _gen_config = types.GenerateContentConfig(
-        temperature=0.1,
-        thinking_config=types.ThinkingConfig(thinking_budget=0),
-        http_options=types.HttpOptions(timeout=15),
-    )
+    # Düşünme (thinking) kapalı, hızlı yanıt için yapılandırma (25 sn zaman aşımı)
+    _gen_config = _build_gen_config()
 
     for attempt in range(MAX_RETRIES + 1):
         retries = attempt
@@ -712,11 +772,7 @@ async def run_query(body: dict, user: dict = Depends(_require_user)):
         # 1. Prompt oluştur ve SQL üret
         prompt = _build_prompt(natural_query, schema_text, error_msg)
         try:
-            resp = client.models.generate_content(
-                model=GEMINI_MODEL,
-                contents=prompt,
-                config=_gen_config,
-            )
+            resp = _generate_content_with_fallback(client, prompt, _gen_config)
             sql = _extract_sql(resp.text)
         except Exception as e:
             raise HTTPException(status_code=502, detail=f"Gemini API hatası: {str(e)}")
@@ -766,14 +822,10 @@ async def run_query(body: dict, user: dict = Depends(_require_user)):
             f"- Türkçe yaz, teknik jargon kullanma.\n"
             f"- Sadece maddeleri döndür, başlık veya ek açıklama ekleme.\n"
         )
-        summary_resp = client.models.generate_content(
-            model=GEMINI_MODEL,
-            contents=summary_prompt,
-            config=_gen_config,
-        )
-        natural_summary = summary_resp.text.strip()
+        summary_resp = _generate_content_with_fallback(client, summary_prompt, _gen_config)
+        natural_summary = (getattr(summary_resp, "text", None) or "").strip()
     except Exception:
-        pass
+        natural_summary = ""
 
     # 5. Sorgu geçmişini otomatik kaydet (sunucu taraflı)
     history_entry = {

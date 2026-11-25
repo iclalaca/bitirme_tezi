@@ -279,11 +279,39 @@ export default function HomePage() {
           return obj;
         });
 
-        // Basit çizgi/bar grafik verisi: ilk sütun = name, ikinci numerik sütun = value
-        const chartData = rows.slice(0, 20).map((row) => ({
-          name: String(Object.values(row)[0] ?? ""),
-          value: Number(Object.values(row)[1] ?? 0),
-        }));
+        // Sayısal sütunu otomatik tespit et (ondalıklı veya tam sayı sonuçlarda grafik boş kalmasın)
+        const isNumericVal = (v: unknown) =>
+          typeof v === "number"
+            ? Number.isFinite(v)
+            : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v));
+
+        let valueColIdx = apiResp.columns.findIndex((_, idx) =>
+          rows.some((r) => isNumericVal(Object.values(r)[idx]))
+        );
+        if (valueColIdx === -1) valueColIdx = Math.min(1, Math.max(0, apiResp.columns.length - 1));
+
+        let labelColIdx = apiResp.columns.findIndex(
+          (_, idx) => idx !== valueColIdx && rows.some((r) => !isNumericVal(Object.values(r)[idx]))
+        );
+        if (labelColIdx === -1 && apiResp.columns.length > 1) {
+          labelColIdx = valueColIdx === 0 ? 1 : 0;
+        }
+
+        const chartData = rows.slice(0, 20).map((row, idx) => {
+          const vals = Object.values(row);
+          const rawLabel = labelColIdx >= 0 ? vals[labelColIdx] : null;
+          const label =
+            rawLabel !== null && rawLabel !== undefined && String(rawLabel).trim() !== ""
+              ? String(rawLabel)
+              : rows.length === 1
+              ? apiResp.columns[valueColIdx] ?? "Sonuç"
+              : `Satır ${idx + 1}`;
+          const numVal = Number(vals[valueColIdx] ?? 0);
+          return {
+            name: label,
+            value: Number.isFinite(numVal) ? numVal : 0,
+          };
+        });
 
         const response: MockResponse = {
           id: mockId,
@@ -304,8 +332,8 @@ export default function HomePage() {
           chartData,
           chartTitle: displayQuery.slice(0, 50),
           chartType: "bar",
-          xAxisKey: apiResp.columns[0] ?? "name",
-          valueKey: apiResp.columns[1] ?? "value",
+          xAxisKey: "name",
+          valueKey: "value",
         };
 
         setResult(response);
@@ -407,7 +435,7 @@ export default function HomePage() {
             {/* Mobil geçmiş toggle */}
             <button
               onClick={() => setHistoryOpen(true)}
-              className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 shadow-sm transition hover:border-blue-300 hover:shadow lg:hidden"
+              className="no-print flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 shadow-sm transition hover:border-blue-300 hover:shadow lg:hidden"
             >
               <History className="h-4 w-4 text-blue-500" />
               Sorgu Geçmişi
@@ -424,7 +452,7 @@ export default function HomePage() {
             ) : (
               <>
                 {/* Arama */}
-                <section className="card p-6 sm:p-8">
+                <section className="no-print card p-6 sm:p-8">
                   <SearchBar
                     value={query}
                     onChange={setQuery}
@@ -435,7 +463,7 @@ export default function HomePage() {
                 </section>
 
                 {/* Hızlı sorgular */}
-                <section>
+                <section className="no-print">
                   <QuickSuggestions
                     onSelect={handleSuggestionSelect}
                     activeId={activeId}
@@ -449,16 +477,13 @@ export default function HomePage() {
                     <LoadingSkeleton />
                   ) : result ? (
                     <div className="space-y-3">
-                      <div className="flex flex-wrap items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 shadow-md shadow-blue-500/20">
+                      <div className="no-print flex flex-wrap items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 shadow-md shadow-blue-500/20">
                         <span className="text-blue-200 text-sm">💬 Sorgu:</span>
                         <span className="flex-1 text-sm font-semibold text-white truncate">
                           &ldquo;{lastQuery}&rdquo;
                         </span>
                         <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 font-mono text-xs font-medium text-white">
                           {activeDatabase.filename}
-                        </span>
-                        <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-xs font-medium text-white">
-                          {result.summary}
                         </span>
                       </div>
                       <ResultDashboard
