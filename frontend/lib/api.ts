@@ -203,3 +203,9 @@ export async function apiPostHistory(
 export async function apiClearHistory(): Promise<void> {
   return apiFetch<void>("/api/history", { method: "DELETE" });
 }
+
+export async function apiDeleteHistoryEntry(entryId: string): Promise<void> {
+  return apiFetch<void>(`/api/history/${encodeURIComponent(entryId)}`, {
+    method: "DELETE",
+  });
+}

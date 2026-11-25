@@ -10,12 +10,13 @@ import HistoryPanel, { HistoryEntry } from "@/components/HistoryPanel";
 import AuthPage from "@/components/AuthPage";
 import { MockResponse } from "@/lib/mockData";
 import { apiDbToSource, getDatabaseById, DatabaseSource } from "@/lib/databases";
-import { loadDatabaseId, saveDatabaseId, loadHistory, saveHistory } from "@/lib/session";
+import { loadDatabaseId, saveDatabaseId, loadHistory, saveHistory, clearHistory } from "@/lib/session";
 import { useAuth } from "@/lib/authContext";
 import {
   apiQuery,
   apiGetHistory,
   apiClearHistory,
+  apiDeleteHistoryEntry,
   type ApiHistoryEntry,
   type ApiQueryResponse,
 } from "@/lib/api";
@@ -571,9 +572,29 @@ export default function HomePage() {
     }
   };
 
+  const handleHistoryDelete = (entry: HistoryEntry) => {
+    setHistory((prev) => {
+      const updated = prev.filter((item) => item.id !== entry.id);
+      if (user) {
+        saveHistory(user.id, updated);
+      }
+      return updated;
+    });
+    if (activeHistoryId === entry.id) {
+      setActiveHistoryId(null);
+      activeHistoryIdRef.current = null;
+    }
+    // Backend'deki kaydı da sil (yerel-only veya bulunamayan kayıtlar için sessizce geç)
+    apiDeleteHistoryEntry(entry.id).catch(() => {});
+  };
+
   const handleHistoryClear = () => {
     setHistory([]);
     setActiveHistoryId(null);
+    activeHistoryIdRef.current = null;
+    if (user) {
+      clearHistory(user.id);
+    }
     // Backend'deki geçmişi de temizle (hata olursa sessizce geç)
     apiClearHistory().catch(() => {});
   };
@@ -602,6 +623,7 @@ export default function HomePage() {
           activeEntryId={activeHistoryId}
           isOpen={historyOpen}
           onSelect={handleHistorySelect}
+          onDelete={handleHistoryDelete}
           onClear={handleHistoryClear}
           onClose={() => setHistoryOpen(false)}
           userName={user?.company ?? ""}

@@ -1,7 +1,7 @@
 // components/HistoryPanel.tsx
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import {
   History,
   Clock,
@@ -31,6 +31,7 @@ interface HistoryPanelProps {
   activeEntryId: string | null;
   isOpen: boolean;
   onSelect: (entry: HistoryEntry) => void;
+  onDelete: (entry: HistoryEntry) => void;
   onClear: () => void;
   onClose: () => void;
   /** Aktif kullanıcının adı — başlıkta gösterilir */
@@ -74,12 +75,35 @@ export default function HistoryPanel({
   activeEntryId,
   isOpen,
   onSelect,
+  onDelete,
   onClear,
   onClose,
   userName,
   userAvatar,
   userDatabases = [],
 }: HistoryPanelProps) {
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    entry: HistoryEntry;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const closeMenu = () => setContextMenu(null);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setContextMenu(null);
+    };
+    window.addEventListener("click", closeMenu);
+    window.addEventListener("scroll", closeMenu, true);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("click", closeMenu);
+      window.removeEventListener("scroll", closeMenu, true);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [contextMenu]);
+
   return (
     <>
       {/* ── Mobile backdrop ───────────────────────────────────────── */}
@@ -151,11 +175,19 @@ export default function HistoryPanel({
               {entries.map((entry) => {
                 const isActive = activeEntryId === entry.id;
                 return (
-                  <li key={entry.id}>
+                  <li
+                    key={entry.id}
+                    className="group relative"
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setContextMenu({ x: e.clientX, y: e.clientY, entry });
+                    }}
+                  >
                     <button
+                      type="button"
                       onClick={() => onSelect(entry)}
                       className={`
-                        group flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left
+                        flex w-full items-start gap-3 rounded-xl px-3 py-3 pr-9 text-left
                         transition-all duration-150
                         ${
                           isActive
@@ -193,14 +225,28 @@ export default function HistoryPanel({
                         </div>
                       </div>
 
-                      {/* Chevron */}
+                      {/* Chevron (hover'da silme ikonu belirir) */}
                       <ChevronRight
-                        className={`mt-1 h-4 w-4 shrink-0 transition ${
+                        className={`mt-1 h-4 w-4 shrink-0 transition group-hover:opacity-0 ${
                           isActive
                             ? "text-blue-400"
-                            : "text-slate-300 group-hover:text-slate-400"
+                            : "text-slate-300"
                         }`}
                       />
+                    </button>
+
+                    {/* Hover'da sağ tarafta tekil silme ikonu */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDelete(entry);
+                      }}
+                      title="Bu Sorguyu Sil"
+                      aria-label="Bu Sorguyu Sil"
+                      className="absolute right-2.5 top-3 rounded-lg p-1 text-slate-400 opacity-0 transition hover:bg-red-50 hover:text-red-600 group-hover:opacity-100 focus:opacity-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </li>
                 );
@@ -222,6 +268,32 @@ export default function HistoryPanel({
           </div>
         )}
       </aside>
+
+      {/* ── Sağ tık özel menüsü ───────────────────────────────────── */}
+      {contextMenu && (
+        <div
+          style={{
+            left: Math.min(contextMenu.x, typeof window !== "undefined" ? window.innerWidth - 190 : contextMenu.x),
+            top: Math.min(contextMenu.y, typeof window !== "undefined" ? window.innerHeight - 60 : contextMenu.y),
+          }}
+          onClick={(e) => e.stopPropagation()}
+          className="fixed z-50 min-w-[172px] rounded-xl border border-slate-200/90 bg-white p-1.5 shadow-xl animate-fade-in"
+          role="menu"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              onDelete(contextMenu.entry);
+              setContextMenu(null);
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-red-600 transition hover:bg-red-50"
+            role="menuitem"
+          >
+            <Trash2 className="h-3.5 w-3.5 shrink-0" />
+            Bu Sorguyu Sil
+          </button>
+        </div>
+      )}
     </>
   );
 }
