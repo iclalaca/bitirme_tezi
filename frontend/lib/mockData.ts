@@ -32,6 +32,7 @@ export interface MockResponse {
   chartType: "bar" | "line" | "pie" | "composed";
   xAxisKey: string;
   valueKey: string;
+  valueLabel?: string;
   isError?: boolean;
   error?: string;
 }

@@ -279,6 +279,7 @@ export default function ResultDashboard({
                   chartType={result.chartType}
                   xAxisKey={result.xAxisKey}
                   valueKey={result.valueKey}
+                  valueLabel={result.valueLabel}
                   fixedWidth={640}
                   fixedHeight={220}
                 />
@@ -431,6 +432,7 @@ export default function ResultDashboard({
               chartType={result.chartType}
               xAxisKey={result.xAxisKey}
               valueKey={result.valueKey}
+              valueLabel={result.valueLabel}
             />
           </div>
         </div>

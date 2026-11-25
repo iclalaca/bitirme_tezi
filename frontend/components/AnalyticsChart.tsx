@@ -13,9 +13,56 @@ import {
   CartesianGrid,
   Tooltip,
   Cell,
+  LabelList,
 } from "recharts";
 import { ChartDataPoint } from "@/lib/mockData";
 import { TrendingUp } from "lucide-react";
+
+type MetricFormat = "currency" | "percent" | "number";
+
+function detectMetricFormat(colName?: string): MetricFormat {
+  if (!colName) return "number";
+  const lower = colName.toLocaleLowerCase("tr-TR");
+  if (
+    lower.includes("oran") ||
+    lower.includes("yuzde") ||
+    lower.includes("yüzde") ||
+    lower.includes("rate") ||
+    lower.includes("percent")
+  ) {
+    return "percent";
+  }
+  if (
+    lower.includes("fiyat") ||
+    lower.includes("ciro") ||
+    lower.includes("tutar") ||
+    lower.includes("gelir") ||
+    lower.includes("price") ||
+    lower.includes("revenue")
+  ) {
+    return "currency";
+  }
+  return "number";
+}
+
+function formatMetricValue(val: number, format: MetricFormat, compact = false): string {
+  if (!Number.isFinite(val)) return "";
+  if (format === "percent") {
+    if (compact) {
+      return `%${Number.isInteger(val) ? val : Number(val.toFixed(1))}`;
+    }
+    return `%${val.toLocaleString("tr-TR", { maximumFractionDigits: 2 })}`;
+  }
+
+  const prefix = format === "currency" ? "₺" : "";
+  if (compact) {
+    if (Math.abs(val) >= 1_000_000) return `${prefix}${(val / 1_000_000).toFixed(1)}M`;
+    if (Math.abs(val) >= 1_000) return `${prefix}${(val / 1_000).toFixed(1)}K`;
+    return `${prefix}${Number.isInteger(val) ? val.toLocaleString("tr-TR") : Number(val.toFixed(2))}`;
+  }
+
+  return `${prefix}${val.toLocaleString("tr-TR", { maximumFractionDigits: 2 })}`;
+}
 
 interface AnalyticsChartProps {
   data: ChartDataPoint[];
@@ -23,6 +70,7 @@ interface AnalyticsChartProps {
   chartType: "bar" | "line" | "pie" | "composed";
   xAxisKey: string;
   valueKey: string;
+  valueLabel?: string;
   fixedWidth?: number;
   fixedHeight?: number;
 }
@@ -32,18 +80,16 @@ const CustomTooltip = ({
   active,
   payload,
   label,
+  metricFormat,
 }: {
   active?: boolean;
   payload?: { value: number }[];
   label?: string;
+  metricFormat: MetricFormat;
 }) => {
   if (active && payload && payload.length) {
     const val = Number(payload[0].value);
-    const formatted = Number.isInteger(val)
-      ? val > 10000
-        ? `₺${val.toLocaleString("tr-TR")}`
-        : val.toLocaleString("tr-TR")
-      : val.toLocaleString("tr-TR", { maximumFractionDigits: 4 });
+    const formatted = formatMetricValue(val, metricFormat, false);
 
     return (
       <div className="rounded-xl border border-slate-100 bg-white px-3 py-2.5 shadow-lg">
@@ -66,21 +112,18 @@ export default function AnalyticsChart({
   chartType,
   xAxisKey,
   valueKey,
+  valueLabel,
   fixedWidth,
   fixedHeight,
 }: AnalyticsChartProps) {
   const isFixed = Boolean(fixedWidth && fixedHeight);
+  const metricFormat = detectMetricFormat(valueLabel ?? valueKey);
   const numericValues = data
     .map((d) => Number(d[valueKey as keyof ChartDataPoint]))
     .filter((n) => Number.isFinite(n));
   const maxVal = numericValues.length > 0 ? Math.max(...numericValues) : 0;
 
-  const axisFormatter = (v: number) => {
-    if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
-    if (v >= 1_000)     return `${(v / 1_000).toFixed(0)}K`;
-    if (!Number.isInteger(v)) return Number(v.toFixed(3)).toString();
-    return String(v);
-  };
+  const axisFormatter = (v: number) => formatMetricValue(v, metricFormat, true);
 
   if (!data || data.length === 0 || numericValues.length === 0) {
     if (isFixed) return null;
@@ -121,7 +164,7 @@ export default function AnalyticsChart({
           tickLine={false}
           width={44}
         />
-        <Tooltip content={<CustomTooltip />} />
+        <Tooltip content={<CustomTooltip metricFormat={metricFormat} />} />
         <Line
           type="monotone"
           dataKey={valueKey}
@@ -137,7 +180,7 @@ export default function AnalyticsChart({
         data={data}
         width={fixedWidth}
         height={fixedHeight}
-        margin={{ top: 8, right: 16, bottom: 8, left: 8 }}
+        margin={{ top: 22, right: 16, bottom: 8, left: 8 }}
         barCategoryGap="28%"
       >
         <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
@@ -152,10 +195,19 @@ export default function AnalyticsChart({
           tick={{ fontSize: 10, fill: "#64748b" }}
           axisLine={false}
           tickLine={false}
-          width={44}
+          width={52}
         />
-        <Tooltip content={<CustomTooltip />} cursor={{ fill: "#f1f5f9" }} />
+        <Tooltip content={<CustomTooltip metricFormat={metricFormat} />} cursor={{ fill: "#f1f5f9" }} />
         <Bar dataKey={valueKey} radius={[6, 6, 0, 0]} maxBarSize={56} isAnimationActive={!isFixed}>
+          <LabelList
+            dataKey={valueKey}
+            position="top"
+            formatter={(v: unknown) => {
+              const num = Number(v);
+              return Number.isFinite(num) ? formatMetricValue(num, metricFormat, true) : "";
+            }}
+            style={{ fontSize: 10, fill: "#475569", fontWeight: 600 }}
+          />
           {data.map((_, idx) => (
             <Cell
               key={idx}

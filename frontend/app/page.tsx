@@ -347,7 +347,45 @@ export default function HomePage() {
           (idx) => !isExcludedMetricCol(apiResp.columns[idx])
         );
 
+        const queryLower = displayQuery.toLocaleLowerCase("tr-TR");
+        const queryMetricRules: Array<{ queryKeywords: string[]; colKeywords: string[] }> = [
+          {
+            queryKeywords: ["stok", "envanter", "depo"],
+            colKeywords: ["stokmiktari", "stok", "stock"],
+          },
+          {
+            queryKeywords: ["iptal", "iade", "oran"],
+            colKeywords: ["iptalorani", "iptal", "oran", "rate", "ratio"],
+          },
+          {
+            queryKeywords: ["ciro", "satış", "satis", "gelir", "kazanç", "kazanc", "hasılat", "hasilat"],
+            colKeywords: ["toplamsatis", "ciro", "tutar", "gelir", "satirtoplami", "revenue", "total"],
+          },
+          {
+            queryKeywords: ["fiyat", "ücret", "ucret", "maliyet"],
+            colKeywords: ["birimfiyat", "fiyat", "price", "maliyet"],
+          },
+          {
+            queryKeywords: ["adet", "miktar", "sayı", "sayi", "kaç", "kac", "sipariş", "siparis"],
+            colKeywords: ["adet", "miktar", "sayi", "sayisi", "count", "amount"],
+          },
+        ];
+
+        const findQueryMatchedMetricIdx = () => {
+          for (const rule of queryMetricRules) {
+            if (rule.queryKeywords.some((qk) => queryLower.includes(qk))) {
+              const matched = validMetricIndices.find((idx) => {
+                const colLower = apiResp.columns[idx].trim().toLocaleLowerCase("tr-TR");
+                return rule.colKeywords.some((ck) => colLower === ck || colLower.includes(ck));
+              });
+              if (matched !== undefined) return matched;
+            }
+          }
+          return undefined;
+        };
+
         let valueColIdx =
+          findQueryMatchedMetricIdx() ??
           validMetricIndices.find((idx) => isPreferredMetricCol(apiResp.columns[idx])) ??
           validMetricIndices[0] ??
           numericColIndices[0] ??
@@ -398,6 +436,7 @@ export default function HomePage() {
           chartType: "bar",
           xAxisKey: "name",
           valueKey: "value",
+          valueLabel: apiResp.columns[valueColIdx] ?? "Değer",
         };
 
         setResult(response);
