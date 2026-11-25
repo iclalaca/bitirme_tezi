@@ -279,15 +279,79 @@ export default function HomePage() {
           return obj;
         });
 
-        // Sayısal sütunu otomatik tespit et (ondalıklı veya tam sayı sonuçlarda grafik boş kalmasın)
+        // Sayısal sütunu otomatik tespit et (ID ve durum sütunlarını hariç tutarak anlamlı metrik seç)
         const isNumericVal = (v: unknown) =>
           typeof v === "number"
             ? Number.isFinite(v)
             : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v));
 
-        let valueColIdx = apiResp.columns.findIndex((_, idx) =>
-          rows.some((r) => isNumericVal(Object.values(r)[idx]))
+        const isExcludedMetricCol = (colName: string) => {
+          const trimmed = colName.trim();
+          const lower = trimmed.toLowerCase();
+          if (
+            lower === "id" ||
+            lower.endsWith("_id") ||
+            trimmed.endsWith("ID") ||
+            /^(urun|kategori|musteri|siparis|kullanici|bayi|magaza|sepet|odeme)id$/i.test(lower)
+          ) {
+            return true;
+          }
+          const statusCols = new Set([
+            "aktifmi",
+            "aktif",
+            "durum",
+            "status",
+            "isactive",
+            "is_active",
+            "silindimi",
+            "onaylimi",
+          ]);
+          return statusCols.has(lower) || /(?:Mi|Mu|Mı|Mü)$/.test(trimmed);
+        };
+
+        const isPreferredMetricCol = (colName: string) => {
+          const lower = colName.trim().toLowerCase();
+          const preferred = [
+            "stokmiktari",
+            "toplamsatis",
+            "ciro",
+            "iptalorani",
+            "birimfiyat",
+            "toplam",
+            "miktar",
+            "adet",
+            "tutar",
+            "fiyat",
+            "gelir",
+            "kar",
+            "oran",
+            "sayi",
+            "sayisi",
+            "count",
+            "sum",
+            "avg",
+            "total",
+            "revenue",
+            "price",
+            "stock",
+            "amount",
+          ];
+          return preferred.some((kw) => lower === kw || lower.includes(kw));
+        };
+
+        const numericColIndices = apiResp.columns
+          .map((_, idx) => idx)
+          .filter((idx) => rows.some((r) => isNumericVal(Object.values(r)[idx])));
+
+        const validMetricIndices = numericColIndices.filter(
+          (idx) => !isExcludedMetricCol(apiResp.columns[idx])
         );
+
+        let valueColIdx =
+          validMetricIndices.find((idx) => isPreferredMetricCol(apiResp.columns[idx])) ??
+          validMetricIndices[0] ??
+          numericColIndices[0] ??
+          -1;
         if (valueColIdx === -1) valueColIdx = Math.min(1, Math.max(0, apiResp.columns.length - 1));
 
         let labelColIdx = apiResp.columns.findIndex(

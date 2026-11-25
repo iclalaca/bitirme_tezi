@@ -23,6 +23,8 @@ interface AnalyticsChartProps {
   chartType: "bar" | "line" | "pie" | "composed";
   xAxisKey: string;
   valueKey: string;
+  fixedWidth?: number;
+  fixedHeight?: number;
 }
 
 // Custom tooltip
@@ -64,7 +66,10 @@ export default function AnalyticsChart({
   chartType,
   xAxisKey,
   valueKey,
+  fixedWidth,
+  fixedHeight,
 }: AnalyticsChartProps) {
+  const isFixed = Boolean(fixedWidth && fixedHeight);
   const numericValues = data
     .map((d) => Number(d[valueKey as keyof ChartDataPoint]))
     .filter((n) => Number.isFinite(n));
@@ -78,6 +83,7 @@ export default function AnalyticsChart({
   };
 
   if (!data || data.length === 0 || numericValues.length === 0) {
+    if (isFixed) return null;
     return (
       <div className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
@@ -89,6 +95,100 @@ export default function AnalyticsChart({
         <div className="flex h-64 w-full items-center justify-center rounded-xl border border-slate-100 bg-slate-50 text-xs text-slate-400">
           Bu sorgu sonucu için çizilecek sayısal veri bulunamadı.
         </div>
+      </div>
+    );
+  }
+
+  const chartElement =
+    chartType === "line" ? (
+      <LineChart
+        data={data}
+        width={fixedWidth}
+        height={fixedHeight}
+        margin={{ top: 8, right: 16, bottom: 8, left: 8 }}
+      >
+        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+        <XAxis
+          dataKey={xAxisKey}
+          tick={{ fontSize: 10, fill: "#64748b" }}
+          axisLine={false}
+          tickLine={false}
+        />
+        <YAxis
+          tickFormatter={axisFormatter}
+          tick={{ fontSize: 10, fill: "#64748b" }}
+          axisLine={false}
+          tickLine={false}
+          width={44}
+        />
+        <Tooltip content={<CustomTooltip />} />
+        <Line
+          type="monotone"
+          dataKey={valueKey}
+          stroke="#3b82f6"
+          strokeWidth={2.5}
+          dot={{ r: 3, fill: "#3b82f6", strokeWidth: 0 }}
+          activeDot={{ r: 5, fill: "#1d4ed8" }}
+          isAnimationActive={!isFixed}
+        />
+      </LineChart>
+    ) : (
+      <BarChart
+        data={data}
+        width={fixedWidth}
+        height={fixedHeight}
+        margin={{ top: 8, right: 16, bottom: 8, left: 8 }}
+        barCategoryGap="28%"
+      >
+        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+        <XAxis
+          dataKey={xAxisKey}
+          tick={{ fontSize: 10, fill: "#64748b" }}
+          axisLine={false}
+          tickLine={false}
+        />
+        <YAxis
+          tickFormatter={axisFormatter}
+          tick={{ fontSize: 10, fill: "#64748b" }}
+          axisLine={false}
+          tickLine={false}
+          width={44}
+        />
+        <Tooltip content={<CustomTooltip />} cursor={{ fill: "#f1f5f9" }} />
+        <Bar dataKey={valueKey} radius={[6, 6, 0, 0]} maxBarSize={56} isAnimationActive={!isFixed}>
+          {data.map((_, idx) => (
+            <Cell
+              key={idx}
+              fill={
+                (data[idx][valueKey as keyof ChartDataPoint] as number) === maxVal
+                  ? "#1d4ed8"
+                  : PALETTE[idx % PALETTE.length]
+              }
+              fillOpacity={
+                (data[idx][valueKey as keyof ChartDataPoint] as number) === maxVal ? 1 : 0.72
+              }
+            />
+          ))}
+        </Bar>
+      </BarChart>
+    );
+
+  if (isFixed) {
+    return (
+      <div style={{ width: fixedWidth }}>
+        {title && (
+          <p
+            style={{
+              fontSize: "10pt",
+              fontWeight: 600,
+              color: "#334155",
+              margin: "0 0 8px",
+            }}
+          >
+            {title}
+          </p>
+        )}
+        {chartElement}
       </div>
     );
   }
@@ -113,70 +213,7 @@ export default function AnalyticsChart({
       {/* Chart */}
       <div className="h-64 w-full rounded-xl border border-slate-100 bg-gradient-to-b from-slate-50 to-white p-2">
         <ResponsiveContainer width="100%" height="100%">
-          {chartType === "line" ? (
-            <LineChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: 8 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-              <XAxis
-                dataKey={xAxisKey}
-                tick={{ fontSize: 10, fill: "#94a3b8" }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                tickFormatter={axisFormatter}
-                tick={{ fontSize: 10, fill: "#94a3b8" }}
-                axisLine={false}
-                tickLine={false}
-                width={44}
-              />
-              <Tooltip content={<CustomTooltip />} />
-              <Line
-                type="monotone"
-                dataKey={valueKey}
-                stroke="#3b82f6"
-                strokeWidth={2.5}
-                dot={{ r: 3, fill: "#3b82f6", strokeWidth: 0 }}
-                activeDot={{ r: 5, fill: "#1d4ed8" }}
-              />
-            </LineChart>
-          ) : (
-            <BarChart
-              data={data}
-              margin={{ top: 8, right: 16, bottom: 8, left: 8 }}
-              barCategoryGap="28%"
-            >
-              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-              <XAxis
-                dataKey={xAxisKey}
-                tick={{ fontSize: 10, fill: "#94a3b8" }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                tickFormatter={axisFormatter}
-                tick={{ fontSize: 10, fill: "#94a3b8" }}
-                axisLine={false}
-                tickLine={false}
-                width={44}
-              />
-              <Tooltip content={<CustomTooltip />} cursor={{ fill: "#f1f5f9" }} />
-              <Bar dataKey={valueKey} radius={[6, 6, 0, 0]} maxBarSize={56}>
-                {data.map((_, idx) => (
-                  <Cell
-                    key={idx}
-                    fill={
-                      (data[idx][valueKey as keyof ChartDataPoint] as number) === maxVal
-                        ? "#1d4ed8"
-                        : PALETTE[idx % PALETTE.length]
-                    }
-                    fillOpacity={
-                      (data[idx][valueKey as keyof ChartDataPoint] as number) === maxVal ? 1 : 0.72
-                    }
-                  />
-                ))}
-              </Bar>
-            </BarChart>
-          )}
+          {chartElement}
         </ResponsiveContainer>
       </div>
     </div>

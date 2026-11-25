@@ -261,6 +261,31 @@ export default function ResultDashboard({
             </div>
           )}
 
+          {/* Grafik */}
+          {result.chartData && result.chartData.length > 0 && (
+            <div className="print-section">
+              <h2 className="print-section-title">📈 Analitik Grafik</h2>
+              <div
+                style={{
+                  border: "1px solid #e2e8f0",
+                  borderRadius: "8px",
+                  padding: "10px 12px",
+                  background: "#ffffff",
+                }}
+              >
+                <AnalyticsChart
+                  data={result.chartData}
+                  title={result.chartTitle}
+                  chartType={result.chartType}
+                  xAxisKey={result.xAxisKey}
+                  valueKey={result.valueKey}
+                  fixedWidth={640}
+                  fixedHeight={220}
+                />
+              </div>
+            </div>
+          )}
+
           {/* Tablo */}
           {result.columns.length > 0 && result.rows.length > 0 && (
             <div className="print-section">
