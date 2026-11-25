@@ -57,6 +57,52 @@ function buildTablePreview(result: MockResponse): string {
   return [header, sep, ...dataRows].join("\n");
 }
 
+// ── Yazdırma / PDF için dinamik sayfa başlığı oluştur ─────────────────
+const DEFAULT_DOCUMENT_TITLE = "KOBİ İş Zekası & Karar Destek Paneli";
+
+const TURKISH_CHAR_MAP: Record<string, string> = {
+  ç: "c",
+  Ç: "C",
+  ğ: "g",
+  Ğ: "G",
+  ı: "i",
+  İ: "I",
+  ö: "o",
+  Ö: "O",
+  ş: "s",
+  Ş: "S",
+  ü: "u",
+  Ü: "U",
+};
+
+function sanitizeQueryForTitle(query?: string): string {
+  const raw = (query || "").trim();
+  if (!raw) return "Analiz";
+
+  const transliterated = raw.replace(
+    /[çÇğĞıİöÖşŞüÜ]/g,
+    (ch) => TURKISH_CHAR_MAP[ch] ?? ch
+  );
+
+  const normalized = transliterated
+    .replace(/[^a-zA-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+  const truncated = normalized.slice(0, 40).replace(/-+$/g, "");
+  return truncated || "Analiz";
+}
+
+function buildPrintReportTitle(query?: string, now: Date = new Date()): string {
+  const querySummary = sanitizeQueryForTitle(query);
+  const dd = String(now.getDate()).padStart(2, "0");
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const yyyy = now.getFullYear();
+  const hh = String(now.getHours()).padStart(2, "0");
+  const min = String(now.getMinutes()).padStart(2, "0");
+
+  return `Rapor_${querySummary}_${dd}-${mm}-${yyyy}_${hh}-${min}`;
+}
+
 export default function ResultDashboard({
   result,
   databaseFilename,
@@ -123,8 +169,22 @@ export default function ResultDashboard({
 
   // ── Yazdır / PDF ──────────────────────────────────────────────────
   const handlePrint = useCallback(() => {
+    const previousTitle = document.title || DEFAULT_DOCUMENT_TITLE;
+    document.title = buildPrintReportTitle(result.naturalQuery);
+
+    let restored = false;
+    const restoreTitle = () => {
+      if (restored) return;
+      restored = true;
+      document.title = previousTitle;
+      window.removeEventListener("afterprint", restoreTitle);
+      window.clearTimeout(fallbackTimer);
+    };
+
+    const fallbackTimer = window.setTimeout(restoreTitle, 3000);
+    window.addEventListener("afterprint", restoreTitle, { once: true });
     window.print();
-  }, []);
+  }, [result.naturalQuery]);
 
   // ── Hata durumu ───────────────────────────────────────────────────
   if (isError) {
