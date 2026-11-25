@@ -3,24 +3,65 @@
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
 
 :root {
-  --font-inter: 'Inter', system-ui, sans-serif;
+  --font-display: 'Familjen Grotesk', system-ui, sans-serif;
+  --font-body: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Cobalt Theme Tokens */
+  --color-paper: oklch(98.6% 0.005 250);
+  --color-paper-2: oklch(96.2% 0.008 252);
+  --color-paper-3: oklch(93% 0.011 252);
+  --color-ink: oklch(21% 0.028 262);
+  --color-ink-2: oklch(36% 0.022 260);
+  --color-muted: oklch(50% 0.018 258);
+  --color-rule: oklch(90% 0.009 252);
+  --color-rule-2: oklch(83% 0.012 252);
+  --color-graphite: oklch(21% 0.024 262);
+  --color-graphite-2: oklch(26.5% 0.026 262);
+  --color-graphite-ink: oklch(93% 0.010 250);
+  --color-graphite-muted: oklch(69% 0.022 256);
+  --color-accent: oklch(52% 0.19 258);
+  --color-accent-2: oklch(76% 0.13 254);
+  --color-accent-wash: oklch(95% 0.028 256);
+  --color-accent-ink: oklch(98.6% 0.005 250);
+  --color-accent-deep: oklch(43% 0.2 262);
+  --color-accent-edge: oklch(39% 0.16 260);
+  --color-glyph-1: oklch(89% 0.025 254);
+  --color-glyph-2: oklch(81% 0.045 255);
+  --color-glyph-3: oklch(70% 0.085 256);
+  --color-glyph-4: oklch(60% 0.13 257);
+  --color-key-face: oklch(99.4% 0.003 250);
+  --color-key-edge: oklch(80% 0.016 254);
+
+  --shadow-card: 0 1px 2px oklch(21% 0.028 262 / 0.06);
+  --shadow-key: 0 3px 0 0 var(--color-key-edge), 0 6px 8px -4px oklch(21% 0.028 262 / 0.18), inset 0 1px 0 oklch(100% 0 0 / 0.9);
+  --shadow-key-accent: 0 3px 0 0 var(--color-accent-edge), 0 6px 8px -4px oklch(30% 0.12 260 / 0.35), inset 0 1px 0 oklch(100% 0 0 / 0.22);
+  --shadow-key-press: inset 0 1px 2px oklch(21% 0.028 262 / 0.16);
 }
 
 @layer base {
   html {
-    font-family: var(--font-inter);
+    font-family: var(--font-body);
     scroll-behavior: smooth;
   }
 
   body {
-    @apply bg-slate-50 text-slate-900 antialiased;
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    @apply antialiased;
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
   }
 
   *:focus-visible {
-    @apply outline-none ring-2 ring-blue-500 ring-offset-2;
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
   }
 
   /* Custom scrollbar */
@@ -65,9 +106,46 @@
     @apply bg-gradient-to-r from-blue-400 to-indigo-300 bg-clip-text text-transparent;
   }
 
-  /* Card base */
+  /* Card base — Cobalt hairline surface */
   .card {
-    @apply bg-white rounded-2xl shadow-card border border-slate-100;
+    background-color: #ffffff;
+    border: 1px solid var(--color-rule);
+    border-radius: 12px;
+    box-shadow: var(--shadow-card);
+  }
+
+  /* Cobalt Keycap Button */
+  .cobalt-key {
+    background: var(--color-key-face);
+    color: var(--color-ink);
+    border: 1px solid var(--color-rule-2);
+    border-radius: 8px;
+    box-shadow: var(--shadow-key);
+    transition: transform 120ms ease-out, box-shadow 120ms ease-out;
+  }
+  .cobalt-key:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+  .cobalt-key:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow: var(--shadow-key-press);
+  }
+
+  .cobalt-key-primary {
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
+    border: 1px solid var(--color-accent-edge);
+    border-radius: 8px;
+    box-shadow: var(--shadow-key-accent);
+    transition: transform 120ms ease-out, box-shadow 120ms ease-out, background-color 120ms ease-out;
+  }
+  .cobalt-key-primary:hover:not(:disabled) {
+    background: var(--color-accent-deep);
+    transform: translateY(-1px);
+  }
+  .cobalt-key-primary:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow: var(--shadow-key-press);
   }
 }
 

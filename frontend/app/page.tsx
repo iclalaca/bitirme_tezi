@@ -407,7 +407,7 @@ export default function HomePage() {
 
   // ── Panel ───────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-[var(--color-paper)]">
       <Header
         databases={userDatabases}
         activeDatabaseId={activeDatabaseId}
@@ -477,7 +477,13 @@ export default function HomePage() {
                     <LoadingSkeleton />
                   ) : result ? (
                     <div className="space-y-3">
-                      <div className="no-print flex flex-wrap items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 shadow-md shadow-blue-500/20">
+                      <div
+                        className="no-print flex flex-wrap items-center gap-2 rounded-lg border px-4 py-3 shadow-sm"
+                        style={{
+                          backgroundColor: "var(--color-accent)",
+                          borderColor: "var(--color-accent-edge)",
+                        }}
+                      >
                         <span className="text-blue-200 text-sm">💬 Sorgu:</span>
                         <span className="flex-1 text-sm font-semibold text-white truncate">
                           &ldquo;{lastQuery}&rdquo;

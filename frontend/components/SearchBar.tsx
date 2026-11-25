@@ -83,10 +83,10 @@ export default function SearchBar({
           onClick={onSubmit}
           disabled={isLoading || !value.trim()}
           className={clsx(
-            "shrink-0 flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-all duration-150",
+            "shrink-0 flex items-center gap-2 px-5 py-2.5 text-sm font-semibold",
             isLoading || !value.trim()
-              ? "cursor-not-allowed bg-slate-100 text-slate-400"
-              : "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/25 hover:from-blue-700 hover:to-indigo-700 hover:shadow-lg hover:shadow-blue-500/30 active:scale-95"
+              ? "cursor-not-allowed rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-2)] text-[var(--color-muted)]"
+              : "cobalt-key-primary"
           )}
         >
           {isLoading ? (

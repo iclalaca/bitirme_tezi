@@ -310,7 +310,7 @@ export default function ResultDashboard({
           {/* Rapor İndir (PDF / Yazdır) */}
           <button
             onClick={handlePrint}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 shadow-sm transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 active:scale-95"
+            className="cobalt-key flex items-center gap-1.5 px-3 py-2 text-xs font-medium hover:text-[var(--color-accent)]"
             title="Sayfayı PDF olarak kaydet veya yazdır"
           >
             <Printer className="h-3.5 w-3.5" />
@@ -320,10 +320,10 @@ export default function ResultDashboard({
           {/* Raporu Kopyala */}
           <button
             onClick={handleCopyReport}
-            className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium shadow-sm transition active:scale-95 ${
+            className={`cobalt-key flex items-center gap-1.5 px-3 py-2 text-xs font-medium ${
               copied
-                ? "border-emerald-300 bg-emerald-50 text-emerald-700"
-                : "border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                ? "!border-emerald-300 !bg-emerald-50 !text-emerald-700"
+                : "hover:text-[var(--color-accent)]"
             }`}
             title="Yönetici raporunu panoya kopyala"
           >

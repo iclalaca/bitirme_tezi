@@ -131,32 +131,42 @@ export default function Header({
 
   return (
     <>
-      <header className="relative bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950 shadow-2xl">
-        {/* Dekoratif bloblar */}
-        <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="absolute -top-24 -right-24 h-72 w-72 rounded-full bg-blue-600/20 blur-3xl" />
-          <div className="absolute -bottom-16 left-1/3 h-48 w-96 rounded-full bg-indigo-500/15 blur-3xl" />
-        </div>
-
-        <div className="relative mx-auto max-w-7xl px-4 py-5 sm:px-6">
+      <header
+        className="relative border-b"
+        style={{
+          backgroundColor: "var(--color-graphite)",
+          borderColor: "var(--color-graphite-2)",
+          color: "var(--color-graphite-ink)",
+        }}
+      >
+        <div className="relative mx-auto max-w-7xl px-4 py-4 sm:px-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             {/* Logo + Başlık */}
             <div className="flex items-center gap-4">
-              <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 shadow-lg shadow-blue-900/40">
-                <BarChart3 className="h-6 w-6 text-white" />
-                <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-400 text-[9px] font-bold text-white shadow">
+              <div
+                className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border shadow-sm"
+                style={{
+                  backgroundColor: "var(--color-accent)",
+                  borderColor: "var(--color-accent-edge)",
+                }}
+              >
+                <BarChart3 className="h-5 w-5 text-white" />
+                <span className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-400 text-[9px] font-bold text-slate-950 shadow">
                   AI
                 </span>
               </div>
               <div>
-                <h1 className="text-lg font-bold leading-tight text-white sm:text-xl">
+                <h1 className="text-lg font-semibold leading-tight text-white sm:text-xl">
                   KOBİ İş Zekası&nbsp;
-                  <span className="bg-gradient-to-r from-blue-400 to-indigo-300 bg-clip-text text-transparent">
+                  <span style={{ color: "var(--color-accent-2)" }}>
                     & Karar Destek Paneli
                   </span>
                 </h1>
-                <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-400">
-                  <Zap className="h-3 w-3 text-blue-400" />
+                <p
+                  className="mt-0.5 flex items-center gap-1.5 text-xs"
+                  style={{ color: "var(--color-graphite-muted)" }}
+                >
+                  <Zap className="h-3 w-3" style={{ color: "var(--color-accent-2)" }} />
                   MCP Destekli · Self-Healing Text-to-SQL · Gerçek Zamanlı Analitik
                 </p>
               </div>
