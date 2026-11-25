@@ -529,10 +529,11 @@ export default function HomePage() {
     setIsLoading(false);
     setHistoryOpen(false);
 
-    // Eski/eksik kayıtta rows boşsa arka planda sorguyu çalıştırıp tablo ve grafiği doldur
-    const targetDbId = hasEntryDb ? entry.databaseId : activeDatabaseId;
-    const queryToRun = entry.query || entry.result.sql;
-    if (entry.result.rows.length === 0 && !entry.result.isError && targetDbId && queryToRun) {
+    // Eski/eksik kayıtta rows boşsa veya eksikse arka planda sorguyu çalıştırıp tablo ve grafiği doldur
+    const targetDbId = (hasEntryDb ? entry.databaseId : activeDatabaseId) || entry.databaseId;
+    const queryToRun = entry.query || entry.result?.sql;
+    const isRowsEmpty = !entry.result?.rows || entry.result.rows.length === 0;
+    if (isRowsEmpty && !entry.result?.isError && targetDbId && queryToRun) {
       apiQuery(queryToRun, targetDbId)
         .then((apiResp) => {
           const built = buildResponseFromApi(entry.mockId, entry.query || queryToRun, apiResp);
