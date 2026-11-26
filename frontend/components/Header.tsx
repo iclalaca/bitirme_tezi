@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Zap, BarChart3, LogOut, Upload, Building2, ChevronDown, User } from "lucide-react";
+import { Zap, LogOut, Upload, Building2, ChevronDown, User } from "lucide-react";
 import DatabaseSelector from "./DatabaseSelector";
 import DatabaseUploadModal from "./DatabaseUploadModal";
 import { DatabaseSource, apiDbToSource } from "@/lib/databases";
@@ -143,18 +143,11 @@ export default function Header({
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             {/* Logo + Başlık */}
             <div className="flex items-center gap-4">
-              <div
-                className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border shadow-sm"
-                style={{
-                  backgroundColor: "var(--color-accent)",
-                  borderColor: "var(--color-accent-edge)",
-                }}
-              >
-                <BarChart3 className="h-5 w-5 text-white" />
-                <span className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-400 text-[9px] font-bold text-slate-950 shadow">
-                  AI
-                </span>
-              </div>
+              <img
+                src="/icon.svg"
+                alt="KOBİ İş Zekası"
+                className="h-11 w-11 shrink-0 rounded-lg shadow-sm"
+              />
               <div>
                 <h1 className="text-lg font-semibold leading-tight text-white sm:text-xl">
                   KOBİ İş Zekası&nbsp;

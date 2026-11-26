@@ -4,7 +4,6 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import {
-  BarChart3,
   Zap,
   Eye,
   EyeOff,
@@ -250,76 +249,74 @@ export default function AuthPage() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-[var(--color-paper)] text-[var(--color-ink)]">
+    <div className="relative flex min-h-screen flex-col justify-between overflow-x-clip bg-[var(--color-paper)] text-[var(--color-ink)]">
       {/* Canlı Cobalt ASCII Karakter Dalgası */}
       <AsciiCobaltField />
 
-      {/* Ön plan içeriği */}
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-6xl flex-col justify-between px-6 py-8 sm:px-10">
-        {/* Üst ince marka şeridi */}
-        <header className="flex items-center justify-between border-b border-[var(--color-rule)] pb-4">
-          <div className="flex items-center gap-3">
-            <div
-              className="relative flex h-9 w-9 items-center justify-center rounded-md border"
-              style={{
-                backgroundColor: "var(--color-accent)",
-                borderColor: "var(--color-accent-edge)",
-              }}
-            >
-              <BarChart3 className="h-4 w-4 text-white" />
-            </div>
-            <div className="flex items-baseline gap-2.5">
-              <span className="font-semibold tracking-tight text-[var(--color-ink)]">
+      {/* Boydan boya Lacivert Header */}
+      <header className="relative z-10 w-full border-b border-white/15 bg-[#284B77] text-white shadow-sm">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4 sm:px-10">
+          <div className="flex items-center gap-3.5">
+            <img
+              src="/icon.svg"
+              alt="KOBİ İş Zekası"
+              className="h-11 w-11 shrink-0 rounded-lg shadow-sm"
+            />
+            <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2.5">
+              <span className="text-base font-semibold tracking-tight text-white sm:text-lg">
                 KOBİ İş Zekası
               </span>
-              <span className="hidden text-xs text-[var(--color-muted)] sm:inline">
+              <span className="hidden text-xs text-sky-200 sm:inline">
                 MCP Destekli · Self-Healing Text-to-SQL
               </span>
             </div>
           </div>
 
-          <div className="hidden items-center gap-1.5 text-xs font-medium text-[var(--color-muted)] sm:flex">
-            <Zap className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+          <div className="hidden items-center gap-1.5 text-xs font-medium text-sky-100 sm:flex">
+            <Zap className="h-3.5 w-3.5 text-sky-200" />
             <span>Gerçek Zamanlı Analitik</span>
           </div>
-        </header>
+        </div>
+      </header>
 
-        {/* Orta 2 sütunlu ferah hero + form */}
-        <main className="my-auto grid grid-cols-1 items-center gap-10 py-10 lg:grid-cols-12 lg:gap-12">
-          {/* Sol: Familjen Grotesk Başlık & Özellikler */}
-          <div className="lg:col-span-7 space-y-6">
-            <div className="rounded-xl bg-[var(--color-paper)]/85 p-1 backdrop-blur-[2px]">
-              <h1 className="text-4xl font-semibold leading-[1.06] tracking-tight text-[var(--color-ink)] sm:text-5xl">
+      {/* Orta 2 sütunlu ferah hero + form */}
+      <main className="relative z-10 mx-auto my-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 px-6 py-10 sm:px-10 lg:grid-cols-12 lg:gap-12">
+        {/* Sol: Yarı Saydam Lacivert Cam Panel — Başlık & Özellikler */}
+        <div className="lg:col-span-7">
+          <div className="space-y-6 rounded-2xl border border-white/15 bg-[#284B77]/90 p-6 shadow-xl backdrop-blur-md sm:p-8">
+            <div>
+              <h1 className="text-4xl font-semibold leading-[1.06] tracking-tight text-white sm:text-5xl">
                 İşletmenizin verilerini{" "}
-                <span style={{ color: "var(--color-accent)" }}>
+                <span className="text-sky-300">
                   doğal dilde
                 </span>{" "}
                 sorgulayın.
               </h1>
-              <p className="mt-4 max-w-xl text-base leading-relaxed text-[var(--color-ink-2)]">
+              <p className="mt-4 max-w-xl text-base leading-relaxed text-sky-100/90">
                 SQL bilgisine gerek duymadan Türkçe sorularla anlık analitik
                 raporlar, yönetici özetleri ve karar destek grafikleri elde edin.
               </p>
             </div>
 
-            {/* İnce çizgili teknik özellik listesi */}
+            {/* Yarı saydam beyaz çerçeveli modern özellik kartları */}
             <div className="grid max-w-xl grid-cols-1 gap-2.5 sm:grid-cols-2">
               {FEATURES.map(({ Icon, text }) => (
                 <div
                   key={text}
-                  className="flex items-center gap-2.5 rounded-lg border border-[var(--color-rule)] bg-white/90 px-3.5 py-2.5 shadow-sm backdrop-blur-sm"
+                  className="flex items-center gap-2.5 rounded-lg border border-white/20 bg-white/10 px-3.5 py-2.5 text-white shadow-sm backdrop-blur-sm"
                 >
-                  <Icon className="h-4 w-4 shrink-0 text-[var(--color-accent)]" />
-                  <span className="text-sm font-medium text-[var(--color-ink-2)]">
+                  <Icon className="h-4 w-4 shrink-0 text-sky-200" />
+                  <span className="text-sm font-medium text-white">
                     {text}
                   </span>
                 </div>
               ))}
             </div>
           </div>
+        </div>
 
-          {/* Sağ: Temiz .card Giriş / Kayıt Kartı */}
-          <div className="lg:col-span-5">
+        {/* Sağ: Temiz .card Giriş / Kayıt Kartı */}
+        <div className="lg:col-span-5">
             <div className="card mx-auto w-full max-w-md bg-white/95 p-6 shadow-lg backdrop-blur-sm sm:p-8">
               {/* Tab switcher — Cobalt sunken tray */}
               <div className="mb-6 flex gap-1 rounded-lg border border-[var(--color-rule)] bg-[var(--color-paper-3)] p-1">
@@ -474,14 +471,15 @@ export default function AuthPage() {
                 )}
               </p>
             </div>
-          </div>
-        </main>
+        </div>
+      </main>
 
-        {/* Alt bilgi */}
-        <footer className="border-t border-[var(--color-rule)] pt-4 text-center text-xs text-[var(--color-muted)]">
+      {/* Boydan boya Lacivert Footer */}
+      <footer className="relative z-10 w-full border-t border-white/15 bg-[#284B77] py-4 text-center text-xs text-sky-100/90">
+        <div className="mx-auto max-w-6xl px-6 sm:px-10">
           YBS Lisans Bitirme Tezi · MCP Destekli Self-Healing Text-to-SQL İş Zekası Motoru
-        </footer>
-      </div>
+        </div>
+      </footer>
     </div>
   );
 }
