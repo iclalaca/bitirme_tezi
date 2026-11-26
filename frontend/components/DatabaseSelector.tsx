@@ -54,7 +54,7 @@ export default function DatabaseSelector({
         aria-controls={listId}
         className={clsx(
           "group flex max-w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left shadow-lg transition",
-          "border-white/10 bg-white/10 backdrop-blur-md",
+          "border-white/20 bg-white/10 backdrop-blur-md",
           "hover:border-blue-400/40 hover:bg-white/15",
           open && "border-blue-400/50 bg-white/15 ring-2 ring-blue-400/30"
         )}

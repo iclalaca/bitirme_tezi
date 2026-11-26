@@ -36,7 +36,7 @@ function UserMenu({ onUpload }: { onUpload: () => void }) {
         onClick={() => setOpen((v) => !v)}
         className={clsx(
           "flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left shadow-lg transition",
-          "border-white/10 bg-white/10 backdrop-blur-md",
+          "border-white/20 bg-white/10 backdrop-blur-md",
           "hover:border-indigo-400/40 hover:bg-white/15",
           open && "border-indigo-400/50 bg-white/15 ring-2 ring-indigo-400/30"
         )}
@@ -131,14 +131,7 @@ export default function Header({
 
   return (
     <>
-      <header
-        className="relative border-b"
-        style={{
-          backgroundColor: "var(--color-graphite)",
-          borderColor: "var(--color-graphite-2)",
-          color: "var(--color-graphite-ink)",
-        }}
-      >
+      <header className="relative border-b border-white/15 bg-[#284B77] text-white">
         <div className="relative mx-auto max-w-7xl px-4 py-4 sm:px-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             {/* Logo + Başlık */}
