@@ -106,6 +106,63 @@ const PALETTE = [
   "#10b981", "#f59e0b", "#ef4444", "#ec4899",
 ];
 
+const MAX_TICK_LINE_CHARS = 10;
+
+function formatXAxisLines(rawValue: string | number | undefined): string[] {
+  const value = String(rawValue ?? "").trim();
+  if (!value) return [""];
+
+  // YYYY-MM veya YYYY/MM formatındaysa yalnızca ay kısmını (01..12) göster
+  const ymMatch = /^(\d{4})[-/](\d{2})$/.exec(value);
+  if (ymMatch) {
+    return [ymMatch[2]];
+  }
+
+  const words = value.split(/\s+/).filter(Boolean);
+  if (words.length <= 1) return [value];
+
+  const lines: string[] = [];
+  let current = words[0];
+  for (let i = 1; i < words.length; i++) {
+    const candidate = `${current} ${words[i]}`;
+    if (candidate.length <= MAX_TICK_LINE_CHARS) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = words[i];
+    }
+  }
+  lines.push(current);
+  return lines;
+}
+
+interface CustomXAxisTickProps {
+  x?: number | string;
+  y?: number | string;
+  payload?: { value?: string | number };
+}
+
+const CustomXAxisTick = ({ x = 0, y = 0, payload }: CustomXAxisTickProps) => {
+  const lines = formatXAxisLines(payload?.value);
+  return (
+    <g transform={`translate(${x},${y})`}>
+      <text
+        x={0}
+        y={0}
+        textAnchor="middle"
+        fill="#64748b"
+        fontSize={10}
+      >
+        {lines.map((line, idx) => (
+          <tspan key={idx} x={0} dy={idx === 0 ? 10 : 11}>
+            {line}
+          </tspan>
+        ))}
+      </text>
+    </g>
+  );
+};
+
 export default function AnalyticsChart({
   data,
   title,
@@ -180,13 +237,14 @@ export default function AnalyticsChart({
         data={data}
         width={fixedWidth}
         height={fixedHeight}
-        margin={{ top: 22, right: 16, bottom: 8, left: 8 }}
+        margin={{ top: 22, right: 16, bottom: 35, left: 8 }}
         barCategoryGap="28%"
       >
         <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
         <XAxis
           dataKey={xAxisKey}
-          tick={{ fontSize: 10, fill: "#64748b" }}
+          interval={0}
+          tick={<CustomXAxisTick />}
           axisLine={false}
           tickLine={false}
         />
