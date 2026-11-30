@@ -24,6 +24,7 @@ export interface ApiDatabase {
   filename: string;
   label: string;
   uploaded_at: string;
+  exists?: boolean;
 }
 
 export interface AuthResponse {
@@ -132,7 +133,7 @@ export async function apiListDbs(): Promise<ApiDatabase[]> {
 }
 
 export async function apiDeleteDb(dbId: string): Promise<void> {
-  return apiFetch<void>(`/api/db/${dbId}`, { method: "DELETE" });
+  return apiFetch<void>(`/api/db/${encodeURIComponent(dbId)}`, { method: "DELETE" });
 }
 
 // ── Query API ─────────────────────────────────────────────────────

@@ -463,7 +463,7 @@ async def me(user: dict = Depends(_require_user)):
     for db in databases:
         db_path = DATA_DIR / user["id"] / db["saved_as"]
         schema  = _read_schema(db_path)
-        enriched_dbs.append({**db, "schema": schema})
+        enriched_dbs.append({**db, "schema": schema, "exists": db_path.exists()})
     return {
         "user": {"id": user["id"], "email": user["email"], "company": user["company"]},
         "databases": enriched_dbs,
@@ -538,7 +538,7 @@ async def upload_db(
     data["users"][user["id"]]["databases"].append(db_record)
     save_auth(data)
 
-    return {**db_record, "schema": schema}
+    return {**db_record, "schema": schema, "exists": True}
 
 
 @app.get("/api/db/list")
@@ -551,31 +551,35 @@ async def list_dbs(user: dict = Depends(_require_user)):
     for db in databases:
         db_path = DATA_DIR / user["id"] / db["saved_as"]
         schema  = _read_schema(db_path)
-        enriched.append({**db, "schema": schema})
+        enriched.append({**db, "schema": schema, "exists": db_path.exists()})
 
     return {"databases": enriched}
 
 
 @app.delete("/api/db/{db_id}")
+@app.delete("/api/databases/{db_id}")
+@app.delete("/databases/{db_id}")
 async def delete_db(db_id: str, user: dict = Depends(_require_user)):
-    data      = load_auth()
-    user_data = data["users"].get(user["id"])
-    if user_data is None:
-        raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı.")
+    with _lock:
+        data      = load_auth()
+        user_data = data["users"].get(user["id"])
+        if user_data is None:
+            raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı.")
 
-    db_record = next((d for d in user_data.get("databases", []) if d["id"] == db_id), None)
-    if db_record is None:
-        raise HTTPException(status_code=404, detail="Veritabanı bulunamadı.")
+        db_record = next((d for d in user_data.get("databases", []) if d["id"] == db_id), None)
+        if db_record is None:
+            raise HTTPException(status_code=404, detail="Veritabanı bulunamadı.")
 
-    file_path = DATA_DIR / user["id"] / db_record["saved_as"]
-    if file_path.exists():
-        file_path.unlink()
+        user_dir  = (DATA_DIR / user["id"]).resolve()
+        file_path = (user_dir / Path(db_record["saved_as"]).name).resolve()
+        if file_path.parent == user_dir and file_path.exists():
+            file_path.unlink()
 
-    user_data["databases"] = [d for d in user_data["databases"] if d["id"] != db_id]
-    data["users"][user["id"]] = user_data
-    save_auth(data)
+        user_data["databases"] = [d for d in user_data["databases"] if d["id"] != db_id]
+        data["users"][user["id"]] = user_data
+        save_auth(data)
 
-    return {"message": "Veritabanı başarıyla silindi."}
+    return {"message": "Veritabanı başarıyla silindi.", "deleted_id": db_id}
 
 
 @app.get("/api/db/{db_id}/schema")

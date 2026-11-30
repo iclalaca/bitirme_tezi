@@ -10,6 +10,7 @@ import React, {
   useState,
   useEffect,
   useCallback,
+  useRef,
   ReactNode,
 } from "react";
 import {
@@ -19,10 +20,13 @@ import {
   apiLogin,
   apiRegister,
   apiLogout,
+  apiUploadDb,
+  apiDeleteDb,
   setToken,
   clearToken,
   getToken,
 } from "./api";
+import { getDbBackupsForUser, updateDbBackupId } from "./dbBackupStore";
 
 // ── Tipler ────────────────────────────────────────────────────────
 
@@ -47,6 +51,54 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<ApiUser | null>(null);
   const [databases, setDatabases] = useState<ApiDatabase[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const restoringKeysRef = useRef<Set<string>>(new Set());
+
+  const restoreMissingDatabases = useCallback(
+    async (userId: string, serverDatabases: ApiDatabase[]) => {
+      const backups = await getDbBackupsForUser(userId);
+      if (backups.length === 0) return;
+
+      for (const backup of backups) {
+        if (restoringKeysRef.current.has(backup.key)) continue;
+
+        const intact = serverDatabases.find(
+          (d) =>
+            (d.id === backup.dbId || d.filename === backup.filename) &&
+            d.exists !== false
+        );
+        if (intact) continue;
+
+        restoringKeysRef.current.add(backup.key);
+        try {
+          const stale = serverDatabases.find(
+            (d) => d.id === backup.dbId || d.filename === backup.filename
+          );
+          if (stale) {
+            await apiDeleteDb(stale.id).catch(() => {});
+          }
+
+          const file = new File([backup.blob], backup.filename, {
+            type: backup.mimeType || "application/octet-stream",
+          });
+          const restored = await apiUploadDb(file, backup.label);
+          await updateDbBackupId(userId, backup.filename, restored.id);
+
+          setDatabases((prev) => {
+            const filtered = stale
+              ? prev.filter((d) => d.id !== stale.id)
+              : prev;
+            if (filtered.some((d) => d.id === restored.id)) return filtered;
+            return [...filtered, restored];
+          });
+        } catch {
+          // Sessiz kurtarma başarısız olursa uygulamayı kilitleme
+        } finally {
+          restoringKeysRef.current.delete(backup.key);
+        }
+      }
+    },
+    []
+  );
 
   // Uygulama açılınca token varsa oturumu yenile
   useEffect(() => {
@@ -59,22 +111,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then(({ user, databases }) => {
         setUser(user);
         setDatabases(databases);
+        void restoreMissingDatabases(user.id, databases);
       })
       .catch(() => {
         // Token süresi dolmuş/geçersiz — temizle
         clearToken();
       })
       .finally(() => setIsLoading(false));
-  }, []);
+  }, [restoreMissingDatabases]);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const { token, user } = await apiLogin(email, password);
-    setToken(token);
-    setUser(user);
-    // DB listesini de al
-    const me = await apiMe();
-    setDatabases(me.databases);
-  }, []);
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const { token, user } = await apiLogin(email, password);
+      setToken(token);
+      setUser(user);
+      // DB listesini de al
+      const me = await apiMe();
+      setDatabases(me.databases);
+      void restoreMissingDatabases(user.id, me.databases);
+    },
+    [restoreMissingDatabases]
+  );
 
   const register = useCallback(
     async (email: string, password: string, company: string) => {
@@ -96,10 +153,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshDatabases = useCallback(async () => {
     const me = await apiMe();
     setDatabases(me.databases);
-  }, []);
+    void restoreMissingDatabases(me.user.id, me.databases);
+  }, [restoreMissingDatabases]);
 
   const addDatabase = useCallback((db: ApiDatabase) => {
-    setDatabases((prev) => [...prev, db]);
+    setDatabases((prev) =>
+      prev.some((d) => d.id === db.id) ? prev : [...prev, db]
+    );
   }, []);
 
   const removeDatabase = useCallback((dbId: string) => {

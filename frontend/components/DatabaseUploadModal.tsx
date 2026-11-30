@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import { apiUploadDb, ApiDatabase } from "@/lib/api";
+import { useAuth } from "@/lib/authContext";
+import { saveDbBackup } from "@/lib/dbBackupStore";
 
 interface DatabaseUploadModalProps {
   isOpen: boolean;
@@ -26,6 +28,7 @@ export default function DatabaseUploadModal({
   onClose,
   onUploaded,
 }: DatabaseUploadModalProps) {
+  const { user } = useAuth();
   const [file, setFile] = useState<File | null>(null);
   const [label, setLabel] = useState("");
   const [isDragging, setIsDragging] = useState(false);
@@ -87,6 +90,17 @@ export default function DatabaseUploadModal({
     setError(null);
     try {
       const db = await apiUploadDb(file, label || stripExt(file.name));
+      if (user?.id) {
+        await saveDbBackup({
+          userId: user.id,
+          dbId: db.id,
+          filename: db.filename,
+          label: db.label,
+          mimeType: file.type || "application/octet-stream",
+          blob: file,
+          uploadedAt: db.uploaded_at,
+        });
+      }
       setSuccess(true);
       onUploaded(db);
       setTimeout(() => { handleClose(); }, 1200);

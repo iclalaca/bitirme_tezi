@@ -5,9 +5,10 @@ import React, { useState } from "react";
 import { Zap, LogOut, Building2, ChevronDown, User } from "lucide-react";
 import DatabaseSelector from "./DatabaseSelector";
 import DatabaseUploadModal from "./DatabaseUploadModal";
-import { DatabaseSource, apiDbToSource } from "@/lib/databases";
+import { DatabaseSource } from "@/lib/databases";
 import { useAuth } from "@/lib/authContext";
-import { ApiDatabase } from "@/lib/api";
+import { ApiDatabase, apiDeleteDb } from "@/lib/api";
+import { deleteDbBackup } from "@/lib/dbBackupStore";
 import clsx from "clsx";
 
 interface HeaderProps {
@@ -111,14 +112,48 @@ export default function Header({
   activeDatabaseId,
   onDatabaseChange,
 }: HeaderProps) {
-  const { addDatabase } = useAuth();
+  const { user, addDatabase, removeDatabase } = useAuth();
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [deletingDbId, setDeletingDbId] = useState<string | null>(null);
 
   const handleUploaded = (db: ApiDatabase) => {
     // Context'e ekle → DB listesi otomatik güncellenir
     addDatabase(db);
     // Yeni yüklenen DB'yi hemen aktif et
     onDatabaseChange(db.id);
+  };
+
+  const handleDeleteDb = async (db: DatabaseSource) => {
+    const confirmed = window.confirm(
+      `"${db.filename}" veritabanını kalıcı olarak silmek istediğinize emin misiniz?`
+    );
+    if (!confirmed) return;
+
+    setDeletingDbId(db.id);
+    try {
+      try {
+        await apiDeleteDb(db.id);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "";
+        if (!msg.toLowerCase().includes("bulunamadı")) {
+          window.alert(msg || "Veritabanı silinirken bir hata oluştu.");
+          return;
+        }
+      }
+
+      if (user?.id) {
+        await deleteDbBackup(user.id, db.id, db.filename);
+      }
+
+      removeDatabase(db.id);
+
+      if (db.id === activeDatabaseId) {
+        const nextDb = databases.find((d) => d.id !== db.id);
+        onDatabaseChange(nextDb?.id ?? "");
+      }
+    } finally {
+      setDeletingDbId(null);
+    }
   };
 
   return (
@@ -159,6 +194,8 @@ export default function Header({
                 activeId={activeDatabaseId}
                 onChange={onDatabaseChange}
                 onUpload={() => setUploadOpen(true)}
+                onDelete={handleDeleteDb}
+                deletingId={deletingDbId}
               />
             </div>
           </div>

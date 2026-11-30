@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useId, useRef, useState } from "react";
-import { Check, ChevronDown, Database, Plus } from "lucide-react";
+import { Check, ChevronDown, Database, Plus, Trash2 } from "lucide-react";
 import clsx from "clsx";
 import { DatabaseSource } from "@/lib/databases";
 
@@ -10,6 +10,8 @@ interface DatabaseSelectorProps {
   activeId: string;
   onChange: (id: string) => void;
   onUpload?: () => void;
+  onDelete?: (db: DatabaseSource) => void;
+  deletingId?: string | null;
 }
 
 export default function DatabaseSelector({
@@ -17,6 +19,8 @@ export default function DatabaseSelector({
   activeId,
   onChange,
   onUpload,
+  onDelete,
+  deletingId,
 }: DatabaseSelectorProps) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -97,9 +101,9 @@ export default function DatabaseSelector({
           </div>
           <ul className="max-h-80 overflow-y-auto p-1.5">
             {databases.map((db) => {
-              const selected = db.id === active.id;
+              const selected = db.id === active?.id;
               return (
-                <li key={db.id}>
+                <li key={db.id} className="group relative">
                   <button
                     type="button"
                     role="option"
@@ -107,6 +111,7 @@ export default function DatabaseSelector({
                     onClick={() => selectDb(db.id)}
                     className={clsx(
                       "flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition",
+                      onDelete && "pr-9",
                       selected
                         ? "bg-blue-50 ring-1 ring-blue-100"
                         : "hover:bg-slate-50"
@@ -141,9 +146,30 @@ export default function DatabaseSelector({
                       </span>
                     </span>
                     {selected && (
-                      <Check className="mt-1 h-4 w-4 shrink-0 text-blue-600" />
+                      <Check
+                        className={clsx(
+                          "mt-1 h-4 w-4 shrink-0 text-blue-600 transition",
+                          onDelete && "group-hover:opacity-0"
+                        )}
+                      />
                     )}
                   </button>
+
+                  {onDelete && (
+                    <button
+                      type="button"
+                      disabled={deletingId === db.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDelete(db);
+                      }}
+                      title="Bu Veritabanını Sil"
+                      aria-label={`${db.filename} veritabanını sil`}
+                      className="absolute right-2.5 top-3 rounded-lg p-1 text-slate-400 opacity-0 transition hover:bg-red-50 hover:text-red-600 group-hover:opacity-100 focus:opacity-100 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </li>
               );
             })}
