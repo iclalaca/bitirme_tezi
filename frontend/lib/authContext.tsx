@@ -74,7 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             (d) => d.id === backup.dbId || d.filename === backup.filename
           );
           if (stale) {
-            await apiDeleteDb(stale.id).catch(() => {});
+            await apiDeleteDb(stale.filename, stale.id).catch(() => {});
           }
 
           const file = new File([backup.blob], backup.filename, {

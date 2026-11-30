@@ -7,7 +7,7 @@ import { DatabaseSource } from "@/lib/databases";
 
 interface DatabaseSelectorProps {
   databases: DatabaseSource[];
-  activeId: string;
+  activeId: string | null;
   onChange: (id: string) => void;
   onUpload?: () => void;
   onDelete?: (db: DatabaseSource) => void;
@@ -149,7 +149,7 @@ export default function DatabaseSelector({
                       <Check
                         className={clsx(
                           "mt-1 h-4 w-4 shrink-0 text-blue-600 transition",
-                          onDelete && "group-hover:opacity-0"
+                          onDelete && "mr-1"
                         )}
                       />
                     )}
@@ -165,7 +165,7 @@ export default function DatabaseSelector({
                       }}
                       title="Bu Veritabanını Sil"
                       aria-label={`${db.filename} veritabanını sil`}
-                      className="absolute right-2.5 top-3 rounded-lg p-1 text-slate-400 opacity-0 transition hover:bg-red-50 hover:text-red-600 group-hover:opacity-100 focus:opacity-100 disabled:opacity-50"
+                      className="absolute right-2.5 top-3 rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-red-200 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

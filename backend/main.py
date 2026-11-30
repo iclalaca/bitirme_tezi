@@ -8,6 +8,7 @@ Modüller:
   D) Query     : Text-to-SQL (Gemini) + Self-Healing döngüsü
 """
 
+import gc
 import hashlib
 import json
 import os
@@ -32,6 +33,7 @@ from fastapi import (
     Form,
     Header,
     HTTPException,
+    Query,
     UploadFile,
 )
 from fastapi.middleware.cors import CORSMiddleware
@@ -147,9 +149,9 @@ def _generate_content_with_fallback(client, contents: str, config=None):
     raise last_exc
 
 # ---------------------------------------------------------------------------
-# Thread-safe kilit
+# Thread-safe kilit (re-entrant: load_auth/save_auth ile iç içe çağrılarda deadlock önler)
 # ---------------------------------------------------------------------------
-_lock = threading.Lock()
+_lock = threading.RLock()
 
 # ---------------------------------------------------------------------------
 # FastAPI uygulaması
@@ -556,30 +558,124 @@ async def list_dbs(user: dict = Depends(_require_user)):
     return {"databases": enriched}
 
 
+def _close_sqlite_connections_for_path(db_path: Path) -> None:
+    """Açık kalmış olabilecek SQLite bağlantılarını güvenli şekilde kapatır."""
+    target = str(db_path.resolve())
+    for obj in gc.get_objects():
+        if isinstance(obj, sqlite3.Connection):
+            try:
+                rows = obj.execute("PRAGMA database_list").fetchall()
+                if any(len(r) >= 3 and r[2] == target for r in rows):
+                    obj.close()
+            except Exception:
+                pass
+    gc.collect()
+
+
+def _delete_user_database(
+    user_id: str,
+    db_id: Optional[str] = None,
+    filename: Optional[str] = None,
+) -> dict:
+    """Kullanıcının veritabanını (disk + meta + sorgu geçmişi) hatasız ve idempotent şekilde siler."""
+    clean_filename = (filename or "").strip()
+    clean_db_id = (db_id or "").strip()
+    if not clean_filename and not clean_db_id:
+        raise HTTPException(status_code=400, detail="filename veya db_id parametresi zorunludur.")
+
+    with _lock:
+        data = load_auth()
+        user_data = data.get("users", {}).get(user_id)
+        if user_data is None:
+            raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı.")
+
+        databases = user_data.get("databases", [])
+        matched_records = []
+        remaining_records = []
+        for rec in databases:
+            matches_id = bool(clean_db_id and rec.get("id") == clean_db_id)
+            matches_name = bool(
+                clean_filename
+                and (rec.get("filename") == clean_filename or rec.get("saved_as") == clean_filename)
+            )
+            if matches_id or matches_name:
+                matched_records.append(rec)
+            else:
+                remaining_records.append(rec)
+
+        user_dir = (DATA_DIR / user_id).resolve()
+        deleted_ids: set[str] = set()
+        deleted_filenames: set[str] = set()
+
+        if clean_db_id:
+            deleted_ids.add(clean_db_id)
+        if clean_filename:
+            deleted_filenames.add(clean_filename)
+
+        for rec in matched_records:
+            if rec.get("id"):
+                deleted_ids.add(rec["id"])
+            if rec.get("filename"):
+                deleted_filenames.add(rec["filename"])
+            saved_as = rec.get("saved_as")
+            if saved_as:
+                file_path = (user_dir / Path(saved_as).name).resolve()
+                if file_path.parent == user_dir:
+                    _close_sqlite_connections_for_path(file_path)
+                    if os.path.exists(file_path):
+                        try:
+                            os.remove(file_path)
+                        except OSError:
+                            pass
+
+        # Doğrudan filename ile diskte dosya varsa (örn. serverless dışı veya ham dosya) onu da temizle
+        if clean_filename:
+            direct_path = (user_dir / Path(clean_filename).name).resolve()
+            if direct_path.parent == user_dir:
+                _close_sqlite_connections_for_path(direct_path)
+                if os.path.exists(direct_path):
+                    try:
+                        os.remove(direct_path)
+                    except OSError:
+                        pass
+
+        user_data["databases"] = remaining_records
+        data["users"][user_id] = user_data
+        save_auth(data)
+
+        # İlişkili sorgu geçmişi kayıtlarını temizle (cascade delete)
+        history = _load_history(user_id)
+        filtered_history = [
+            entry for entry in history
+            if entry.get("db_id") not in deleted_ids
+            and entry.get("db_filename") not in deleted_filenames
+        ]
+        if len(filtered_history) != len(history):
+            _save_history(user_id, filtered_history)
+
+    return {
+        "message": "Veritabanı ve ilişkili sorgu geçmişi başarıyla silindi.",
+        "deleted_id": clean_db_id or (next(iter(deleted_ids), None)),
+        "deleted_ids": list(deleted_ids),
+        "deleted_filename": clean_filename or (next(iter(deleted_filenames), None)),
+    }
+
+
+@app.delete("/api/databases")
+@app.delete("/databases")
+async def delete_db_by_query(
+    filename: Optional[str] = Query(default=None),
+    db_id: Optional[str] = Query(default=None),
+    user: dict = Depends(_require_user),
+):
+    return _delete_user_database(user["id"], db_id=db_id, filename=filename)
+
+
 @app.delete("/api/db/{db_id}")
 @app.delete("/api/databases/{db_id}")
 @app.delete("/databases/{db_id}")
 async def delete_db(db_id: str, user: dict = Depends(_require_user)):
-    with _lock:
-        data      = load_auth()
-        user_data = data["users"].get(user["id"])
-        if user_data is None:
-            raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı.")
-
-        db_record = next((d for d in user_data.get("databases", []) if d["id"] == db_id), None)
-        if db_record is None:
-            raise HTTPException(status_code=404, detail="Veritabanı bulunamadı.")
-
-        user_dir  = (DATA_DIR / user["id"]).resolve()
-        file_path = (user_dir / Path(db_record["saved_as"]).name).resolve()
-        if file_path.parent == user_dir and file_path.exists():
-            file_path.unlink()
-
-        user_data["databases"] = [d for d in user_data["databases"] if d["id"] != db_id]
-        data["users"][user["id"]] = user_data
-        save_auth(data)
-
-    return {"message": "Veritabanı başarıyla silindi.", "deleted_id": db_id}
+    return _delete_user_database(user["id"], db_id=db_id)
 
 
 @app.get("/api/db/{db_id}/schema")

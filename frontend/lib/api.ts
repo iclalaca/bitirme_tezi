@@ -132,8 +132,10 @@ export async function apiListDbs(): Promise<ApiDatabase[]> {
   return apiFetch<ApiDatabase[]>("/api/db/list");
 }
 
-export async function apiDeleteDb(dbId: string): Promise<void> {
-  return apiFetch<void>(`/api/db/${encodeURIComponent(dbId)}`, { method: "DELETE" });
+export async function apiDeleteDb(filename: string, dbId?: string): Promise<void> {
+  const params = new URLSearchParams({ filename });
+  if (dbId) params.set("db_id", dbId);
+  return apiFetch<void>(`/api/databases?${params.toString()}`, { method: "DELETE" });
 }
 
 // ── Query API ─────────────────────────────────────────────────────

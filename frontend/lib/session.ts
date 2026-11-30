@@ -24,6 +24,11 @@ export function saveDatabaseId(userId: string, dbId: string) {
   localStorage.setItem(KEYS.dbId(userId), dbId);
 }
 
+export function clearDatabaseId(userId: string) {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem(KEYS.dbId(userId));
+}
+
 // ── Kullanıcıya özel sorgu geçmişi ────────────────────────────────
 
 /**

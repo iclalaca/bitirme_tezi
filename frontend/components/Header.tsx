@@ -13,8 +13,11 @@ import clsx from "clsx";
 
 interface HeaderProps {
   databases: DatabaseSource[];
-  activeDatabaseId: string;
-  onDatabaseChange: (id: string) => void;
+  activeDatabaseId: string | null;
+  onDatabaseChange: (id: string | null) => void;
+  onDatabaseDeleted?: (db: DatabaseSource) => void;
+  uploadOpen?: boolean;
+  onUploadOpenChange?: (open: boolean) => void;
 }
 
 // ── Kullanıcı menüsü (gerçek auth) ───────────────────────────────
@@ -111,10 +114,19 @@ export default function Header({
   databases,
   activeDatabaseId,
   onDatabaseChange,
+  onDatabaseDeleted,
+  uploadOpen: controlledUploadOpen,
+  onUploadOpenChange,
 }: HeaderProps) {
   const { user, addDatabase, removeDatabase } = useAuth();
-  const [uploadOpen, setUploadOpen] = useState(false);
+  const [internalUploadOpen, setInternalUploadOpen] = useState(false);
   const [deletingDbId, setDeletingDbId] = useState<string | null>(null);
+
+  const uploadOpen = controlledUploadOpen ?? internalUploadOpen;
+  const setUploadOpen = (open: boolean) => {
+    setInternalUploadOpen(open);
+    onUploadOpenChange?.(open);
+  };
 
   const handleUploaded = (db: ApiDatabase) => {
     // Context'e ekle → DB listesi otomatik güncellenir
@@ -125,32 +137,28 @@ export default function Header({
 
   const handleDeleteDb = async (db: DatabaseSource) => {
     const confirmed = window.confirm(
-      `"${db.filename}" veritabanını kalıcı olarak silmek istediğinize emin misiniz?`
+      "Bu veritabanı ve ona ait tüm sorgu geçmişi kalıcı olarak silinecektir. Onaylıyor musunuz?"
     );
     if (!confirmed) return;
 
     setDeletingDbId(db.id);
     try {
-      try {
-        await apiDeleteDb(db.id);
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : "";
-        if (!msg.toLowerCase().includes("bulunamadı")) {
-          window.alert(msg || "Veritabanı silinirken bir hata oluştu.");
-          return;
-        }
-      }
+      await apiDeleteDb(db.filename, db.id);
 
       if (user?.id) {
         await deleteDbBackup(user.id, db.id, db.filename);
       }
 
       removeDatabase(db.id);
+      onDatabaseDeleted?.(db);
 
       if (db.id === activeDatabaseId) {
-        const nextDb = databases.find((d) => d.id !== db.id);
-        onDatabaseChange(nextDb?.id ?? "");
+        const nextDb = databases.find((d) => d.id !== db.id) ?? null;
+        onDatabaseChange(nextDb?.id ?? null);
       }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Veritabanı silinirken bir hata oluştu.";
+      window.alert(msg);
     } finally {
       setDeletingDbId(null);
     }

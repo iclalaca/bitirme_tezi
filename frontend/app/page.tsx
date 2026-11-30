@@ -10,7 +10,7 @@ import HistoryPanel, { HistoryEntry } from "@/components/HistoryPanel";
 import AuthPage from "@/components/AuthPage";
 import { MockResponse } from "@/lib/mockData";
 import { apiDbToSource, getDatabaseById, DatabaseSource } from "@/lib/databases";
-import { loadDatabaseId, saveDatabaseId, loadHistory, saveHistory, clearHistory } from "@/lib/session";
+import { loadDatabaseId, saveDatabaseId, clearDatabaseId, loadHistory, saveHistory, clearHistory } from "@/lib/session";
 import { useAuth } from "@/lib/authContext";
 import {
   apiQuery,
@@ -335,13 +335,19 @@ export default function HomePage() {
   const userDatabases: DatabaseSource[] = apiDatabases.map(apiDbToSource);
 
   // Aktif DB — kullanıcıya özel localStorage'dan başlar
-  const [activeDatabaseId, setActiveDatabaseId] = useState<string>("");
+  const [activeDatabaseId, setActiveDatabaseId] = useState<string | null>(null);
+  const [uploadModalOpen, setUploadModalOpen] = useState(false);
 
   // localStorage'dan aktif DB'yi yükle (user gelince)
   useEffect(() => {
     if (!user) return;
-    const firstDbId = userDatabases[0]?.id ?? "";
-    const saved = loadDatabaseId(user.id, firstDbId);
+    if (userDatabases.length === 0) {
+      setActiveDatabaseId(null);
+      clearDatabaseId(user.id);
+      return;
+    }
+    const firstDbId = userDatabases[0]?.id ?? null;
+    const saved = loadDatabaseId(user.id, firstDbId ?? "");
     // Yüklenen DB, kullanıcının DB listesinde var mı?
     const valid = userDatabases.some((db) => db.id === saved) ? saved : firstDbId;
     setActiveDatabaseId(valid);
@@ -349,12 +355,20 @@ export default function HomePage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, apiDatabases.length]);
 
-  const activeDatabase = getDatabaseById(activeDatabaseId, userDatabases);
+  const activeDatabase = activeDatabaseId
+    ? getDatabaseById(activeDatabaseId, userDatabases)
+    : null;
 
   const handleDatabaseChange = useCallback(
-    (dbId: string) => {
+    (dbId: string | null) => {
       setActiveDatabaseId(dbId);
-      if (user) saveDatabaseId(user.id, dbId);
+      if (user) {
+        if (dbId) {
+          saveDatabaseId(user.id, dbId);
+        } else {
+          clearDatabaseId(user.id);
+        }
+      }
     },
     [user]
   );
@@ -599,6 +613,39 @@ export default function HomePage() {
     apiClearHistory().catch(() => {});
   };
 
+  const handleDatabaseDeleted = useCallback(
+    (deletedDb: DatabaseSource) => {
+      let clearedActiveHistory = false;
+      setHistory((prev) => {
+        const updated = prev.filter((item) => {
+          const matches =
+            item.databaseId === deletedDb.id ||
+            (Boolean(deletedDb.filename) && item.databaseName === deletedDb.filename);
+          if (matches && item.id === activeHistoryIdRef.current) {
+            clearedActiveHistory = true;
+          }
+          return !matches;
+        });
+        if (user) {
+          saveHistory(user.id, updated);
+        }
+        return updated;
+      });
+
+      if (clearedActiveHistory) {
+        setActiveHistoryId(null);
+        activeHistoryIdRef.current = null;
+      }
+
+      if (deletedDb.id === activeDatabaseId || clearedActiveHistory) {
+        setResult(null);
+        setLastQuery("");
+        setActiveId(null);
+      }
+    },
+    [user, activeDatabaseId]
+  );
+
   // ── Render koşulları ────────────────────────────────────────────
 
   // 1. Token kontrol ediliyor
@@ -614,6 +661,9 @@ export default function HomePage() {
         databases={userDatabases}
         activeDatabaseId={activeDatabaseId}
         onDatabaseChange={handleDatabaseChange}
+        onDatabaseDeleted={handleDatabaseDeleted}
+        uploadOpen={uploadModalOpen}
+        onUploadOpenChange={setUploadModalOpen}
       />
 
       <div className="flex">
@@ -650,8 +700,8 @@ export default function HomePage() {
             </button>
 
             {/* DB yok durumu */}
-            {userDatabases.length === 0 ? (
-              <NoDatabaseHero />
+            {userDatabases.length === 0 || !activeDatabase ? (
+              <NoDatabaseHero onUpload={() => setUploadModalOpen(true)} />
             ) : (
               <>
                 {/* Arama */}
