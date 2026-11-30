@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Zap, LogOut, Upload, Building2, ChevronDown, User } from "lucide-react";
+import { Zap, LogOut, Building2, ChevronDown, User } from "lucide-react";
 import DatabaseSelector from "./DatabaseSelector";
 import DatabaseUploadModal from "./DatabaseUploadModal";
 import { DatabaseSource, apiDbToSource } from "@/lib/databases";
@@ -17,7 +17,7 @@ interface HeaderProps {
 }
 
 // ── Kullanıcı menüsü (gerçek auth) ───────────────────────────────
-function UserMenu({ onUpload }: { onUpload: () => void }) {
+function UserMenu() {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
 
@@ -84,14 +84,6 @@ function UserMenu({ onUpload }: { onUpload: () => void }) {
 
             {/* Eylemler */}
             <div className="p-1.5">
-              <button
-                onClick={() => { setOpen(false); onUpload(); }}
-                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-slate-700 transition hover:bg-blue-50 hover:text-blue-700"
-              >
-                <Upload className="h-4 w-4 text-blue-500" />
-                Veritabanı Yükle (.db)
-              </button>
-
               <button
                 onClick={async () => { setOpen(false); await logout(); }}
                 className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-slate-700 transition hover:bg-red-50 hover:text-red-600"
@@ -160,7 +152,7 @@ export default function Header({
 
             {/* Sağ: Kullanıcı menüsü + DB seçici */}
             <div className="flex items-center gap-2">
-              <UserMenu onUpload={() => setUploadOpen(true)} />
+              <UserMenu />
               <div className="h-8 w-px bg-white/10 hidden sm:block" />
               <DatabaseSelector
                 databases={databases}
