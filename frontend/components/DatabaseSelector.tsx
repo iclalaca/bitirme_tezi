@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useId, useRef, useState } from "react";
-import { Check, ChevronDown, Database } from "lucide-react";
+import { Check, ChevronDown, Database, Plus } from "lucide-react";
 import clsx from "clsx";
 import { DatabaseSource } from "@/lib/databases";
 
@@ -9,12 +9,14 @@ interface DatabaseSelectorProps {
   databases: DatabaseSource[];
   activeId: string;
   onChange: (id: string) => void;
+  onUpload?: () => void;
 }
 
 export default function DatabaseSelector({
   databases,
   activeId,
   onChange,
+  onUpload,
 }: DatabaseSelectorProps) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -146,6 +148,21 @@ export default function DatabaseSelector({
               );
             })}
           </ul>
+          {onUpload && (
+            <div className="border-t border-slate-100 bg-slate-50/70 p-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onUpload();
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-700 active:scale-[0.99]"
+              >
+                <Plus className="h-4 w-4 shrink-0" />
+                <span>Yeni Veritabanı Yükle (.db / .csv / .xlsx)</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

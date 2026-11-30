@@ -1,7 +1,26 @@
 // components/DataTable.tsx
-import React from "react";
+"use client";
+
+import React, { useState, useEffect } from "react";
 import clsx from "clsx";
 import { QueryColumn } from "@/lib/mockData";
+
+const PAGE_SIZE = 10;
+
+function getPageNumbers(current: number, total: number): (number | "ellipsis")[] {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  const pages: (number | "ellipsis")[] = [1];
+  const start = Math.max(2, current - 1);
+  const end = Math.min(total - 1, current + 1);
+
+  if (start > 2) pages.push("ellipsis");
+  for (let p = start; p <= end; p++) pages.push(p);
+  if (end < total - 1) pages.push("ellipsis");
+  pages.push(total);
+  return pages;
+}
 
 interface DataTableProps {
   columns: QueryColumn[];
@@ -43,6 +62,20 @@ const badgeColor = (value: string) => {
 };
 
 export default function DataTable({ columns, rows }: DataTableProps) {
+  const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [rows]);
+
+  const totalRows = rows.length;
+  const shouldPaginate = totalRows > PAGE_SIZE;
+  const totalPages = Math.max(1, Math.ceil(totalRows / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = shouldPaginate ? (safePage - 1) * PAGE_SIZE : 0;
+  const endIndex = shouldPaginate ? Math.min(startIndex + PAGE_SIZE, totalRows) : totalRows;
+  const pageNumbers = shouldPaginate ? getPageNumbers(safePage, totalPages) : [];
+
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
@@ -82,14 +115,18 @@ export default function DataTable({ columns, rows }: DataTableProps) {
 
             {/* Body */}
             <tbody>
-              {rows.map((row, ri) => (
-                <tr
-                  key={ri}
-                  className={clsx(
-                    "transition-colors hover:bg-blue-50/40",
-                    ri % 2 === 0 ? "bg-white" : "bg-slate-50/50"
-                  )}
-                >
+              {rows.map((row, ri) => {
+                const isHiddenOnScreen =
+                  shouldPaginate && (ri < startIndex || ri >= endIndex);
+                return (
+                  <tr
+                    key={ri}
+                    className={clsx(
+                      "transition-colors hover:bg-blue-50/40",
+                      ri % 2 === 0 ? "bg-white" : "bg-slate-50/50",
+                      isHiddenOnScreen && "hidden print:table-row"
+                    )}
+                  >
                   {/* Row index */}
                   <td className="border-b border-slate-50 px-4 py-3 text-xs text-slate-300">
                     {ri + 1}
@@ -123,11 +160,67 @@ export default function DataTable({ columns, rows }: DataTableProps) {
                     );
                   })}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
       </div>
+
+      {/* Pagination */}
+      {shouldPaginate && (
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 print:hidden">
+          <span className="font-medium text-slate-500">
+            {startIndex + 1}–{endIndex} / Toplam {totalRows} kayıt
+          </span>
+
+          <div className="flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              disabled={safePage === 1}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Önceki
+            </button>
+
+            {pageNumbers.map((item, idx) =>
+              item === "ellipsis" ? (
+                <span
+                  key={`ellipsis-${idx}`}
+                  className="px-1.5 text-slate-400 select-none"
+                >
+                  ...
+                </span>
+              ) : (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setCurrentPage(item)}
+                  aria-current={item === safePage ? "page" : undefined}
+                  className={clsx(
+                    "min-w-[28px] rounded-lg border px-2 py-1 font-medium transition",
+                    item === safePage
+                      ? "border-blue-600 bg-blue-600 text-white shadow-sm"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  )}
+                >
+                  {item}
+                </button>
+              )
+            )}
+
+            <button
+              type="button"
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              disabled={safePage === totalPages}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-medium text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Sonraki
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

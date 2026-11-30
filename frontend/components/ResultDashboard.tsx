@@ -367,7 +367,7 @@ export default function ResultDashboard({
                   </tr>
                 </thead>
                 <tbody>
-                  {result.rows.slice(0, 50).map((row, ri) => (
+                  {result.rows.map((row, ri) => (
                     <tr key={ri}>
                       {result.columns.map((c) => (
                         <td key={c.key}>{String(row[c.key] ?? "")}</td>
@@ -376,11 +376,6 @@ export default function ResultDashboard({
                   ))}
                 </tbody>
               </table>
-              {result.rows.length > 50 && (
-                <p className="print-note">
-                  * Raporda ilk 50 kayıt gösterilmektedir. Toplam: {result.rows.length} kayıt.
-                </p>
-              )}
             </div>
           )}
 

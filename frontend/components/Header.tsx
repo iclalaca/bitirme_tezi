@@ -166,6 +166,7 @@ export default function Header({
                 databases={databases}
                 activeId={activeDatabaseId}
                 onChange={onDatabaseChange}
+                onUpload={() => setUploadOpen(true)}
               />
             </div>
           </div>

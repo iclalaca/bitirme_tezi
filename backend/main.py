@@ -700,13 +700,27 @@ def _extract_sql(raw: str) -> str:
     return raw.strip()
 
 
+_FAST_PATH_QUERIES = {
+    "en çok satan 5 ürün",
+    "stoğu kritik ürünler",
+    "2024 aylık ciro analizi",
+    "bölge bazlı satış dağılımı",
+    "iptal oranı en yüksek şehirler",
+}
+
+
+def _normalize_turkish_query(text: str) -> str:
+    """Türkçe karakter duyarlı küçük harfe çevirme ve boşluk sadeleştirme."""
+    return " ".join(text.replace("İ", "i").replace("I", "ı").lower().split())
+
+
 def _match_local_fallback_sql(natural_query: str, schema: list[dict]) -> Optional[str]:
     """
     Tüm Gemini modellerinin kotası dolduğunda veya erişilemediğinde
     kobi_satis.db şemasındaki hızlı sorgular için hazır SQL döndürür.
     """
     table_names = {t.get("table", "") for t in schema}
-    q = natural_query.replace("İ", "i").replace("I", "ı").lower().strip()
+    q = _normalize_turkish_query(natural_query)
 
     if ("en çok satan" in q or "en cok satan" in q) and {"SiparisDetay", "Urunler"}.issubset(table_names):
         return (
@@ -723,7 +737,7 @@ def _match_local_fallback_sql(natural_query: str, schema: list[dict]) -> Optiona
         return (
             "SELECT UrunAdi, StokMiktari, Marka, BirimFiyat "
             "FROM Urunler "
-            "WHERE StokMiktari < 15 AND AktifMi = 1 "
+            "WHERE StokMiktari < 20 AND AktifMi = 1 "
             "ORDER BY StokMiktari ASC"
         )
 
@@ -874,70 +888,86 @@ async def run_query(body: dict, user: dict = Depends(_require_user)):
     schema      = _read_schema(db_path)
     schema_text = _schema_to_text(schema)
 
-    # Gemini yoksa veya API anahtarı tanımlı değilse mock SQL döndür
-    if not GEMINI_OK or not _GEMINI_API_KEY:
-        mock_sql = f"-- GEMINI_API_KEY tanımlı değil\nSELECT * FROM {schema[0]['table'] if schema else 'tablo'} LIMIT 10;"
-        return {
-            "sql":             mock_sql,
-            "columns":         [],
-            "rows":            [],
-            "row_count":       0,
-            "execution_ms":    0,
-            "retries":         0,
-            "schema":          schema,
-            "natural_summary": "Gemini API anahtarı tanımlı değil. Lütfen GEMINI_API_KEY ortam değişkenini ayarlayın.",
-            "error":           "GEMINI_API_KEY eksik",
-        }
+    import time
+    t_start = time.time()
 
-    # ── Self-Healing Text-to-SQL döngüsü ─────────────────────────────────
-    client     = _get_gemini_client()
     sql        = ""
-    error_msg  = ""
     columns: list[str] = []
     rows: list[list]   = []
     retries    = 0
-    import time
-    t_start    = time.time()
+    used_fast_path = False
 
-    # Düşünme (thinking) kapalı, hızlı yanıt için yapılandırma (20 sn zaman aşımı)
-    _gen_config = _build_gen_config()
-    used_local_fallback = False
+    # ── Fast-Path: Arayüzdeki 5 hazır hızlı sorgu için doğrudan yerel SQL ──
+    if _normalize_turkish_query(natural_query) in _FAST_PATH_QUERIES:
+        fast_sql = _match_local_fallback_sql(natural_query, schema)
+        if fast_sql and _is_safe_sql(fast_sql):
+            try:
+                columns, rows = _run_sql(db_path, fast_sql)
+                sql = fast_sql
+                used_fast_path = True
+            except sqlite3.Error:
+                pass  # Şema/sütun uyuşmazlığı olursa normal Gemini akışına düş
 
-    for attempt in range(MAX_RETRIES + 1):
-        retries = attempt
+    used_local_fallback = used_fast_path
 
-        # 1. Prompt oluştur ve SQL üret (tüm modeller kota/erişim hatası verirse yerel fallback dene)
-        prompt = _build_prompt(natural_query, schema_text, error_msg)
-        try:
-            resp = _generate_content_with_fallback(client, prompt, _gen_config)
-            sql = _extract_sql(resp.text)
-        except Exception as e:
-            fallback_sql = _match_local_fallback_sql(natural_query, schema)
-            if fallback_sql:
-                sql = fallback_sql
-                used_local_fallback = True
-            else:
-                raise HTTPException(status_code=502, detail=f"Gemini API hatası: {str(e)}")
+    if not used_fast_path:
+        # Gemini yoksa veya API anahtarı tanımlı değilse mock SQL döndür
+        if not GEMINI_OK or not _GEMINI_API_KEY:
+            mock_sql = f"-- GEMINI_API_KEY tanımlı değil\nSELECT * FROM {schema[0]['table'] if schema else 'tablo'} LIMIT 10;"
+            return {
+                "sql":             mock_sql,
+                "columns":         [],
+                "rows":            [],
+                "row_count":       0,
+                "execution_ms":    0,
+                "retries":         0,
+                "schema":          schema,
+                "natural_summary": "Gemini API anahtarı tanımlı değil. Lütfen GEMINI_API_KEY ortam değişkenini ayarlayın.",
+                "error":           "GEMINI_API_KEY eksik",
+            }
 
-        # 2. Güvenlik kontrolü
-        if not _is_safe_sql(sql):
-            raise HTTPException(
-                status_code=400,
-                detail="Güvenlik ihlali: Yalnızca SELECT sorguları çalıştırılabilir."
-            )
+        # ── Self-Healing Text-to-SQL döngüsü ─────────────────────────────────
+        client     = _get_gemini_client()
+        error_msg  = ""
 
-        # 3. SQL'i çalıştır
-        try:
-            columns, rows = _run_sql(db_path, sql)
-            error_msg = ""
-            break  # başarılı
-        except sqlite3.Error as e:
-            error_msg = str(e)
-            if attempt == MAX_RETRIES:
+        # Düşünme (thinking) kapalı, hızlı yanıt için yapılandırma (20 sn zaman aşımı)
+        _gen_config = _build_gen_config()
+
+        for attempt in range(MAX_RETRIES + 1):
+            retries = attempt
+
+            # 1. Prompt oluştur ve SQL üret (tüm modeller kota/erişim hatası verirse yerel fallback dene)
+            prompt = _build_prompt(natural_query, schema_text, error_msg)
+            try:
+                resp = _generate_content_with_fallback(client, prompt, _gen_config)
+                sql = _extract_sql(resp.text)
+            except Exception as e:
+                fallback_sql = _match_local_fallback_sql(natural_query, schema)
+                if fallback_sql:
+                    sql = fallback_sql
+                    used_local_fallback = True
+                else:
+                    raise HTTPException(status_code=502, detail=f"Gemini API hatası: {str(e)}")
+
+            # 2. Güvenlik kontrolü
+            if not _is_safe_sql(sql):
                 raise HTTPException(
-                    status_code=422,
-                    detail=f"SQL {MAX_RETRIES} denemede düzeltilemedi. Son hata: {error_msg}"
+                    status_code=400,
+                    detail="Güvenlik ihlali: Yalnızca SELECT sorguları çalıştırılabilir."
                 )
+
+            # 3. SQL'i çalıştır
+            try:
+                columns, rows = _run_sql(db_path, sql)
+                error_msg = ""
+                break  # başarılı
+            except sqlite3.Error as e:
+                error_msg = str(e)
+                if attempt == MAX_RETRIES:
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"SQL {MAX_RETRIES} denemede düzeltilemedi. Son hata: {error_msg}"
+                    )
 
     execution_ms = int((time.time() - t_start) * 1000)
 
