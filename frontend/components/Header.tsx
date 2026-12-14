@@ -1,8 +1,8 @@
 // components/Header.tsx
 "use client";
 
-import React, { useState } from "react";
-import { Zap, LogOut, Building2, ChevronDown, User } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import { Zap, LogOut, Building2, ChevronDown, User, AlertTriangle, X } from "lucide-react";
 import DatabaseSelector from "./DatabaseSelector";
 import DatabaseUploadModal from "./DatabaseUploadModal";
 import { DatabaseSource } from "@/lib/databases";
@@ -121,6 +121,13 @@ export default function Header({
   const { user, addDatabase, removeDatabase } = useAuth();
   const [internalUploadOpen, setInternalUploadOpen] = useState(false);
   const [deletingDbId, setDeletingDbId] = useState<string | null>(null);
+  const [domainToast, setDomainToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!domainToast) return;
+    const timer = setTimeout(() => setDomainToast(null), 14000);
+    return () => clearTimeout(timer);
+  }, [domainToast]);
 
   const uploadOpen = controlledUploadOpen ?? internalUploadOpen;
   const setUploadOpen = (open: boolean) => {
@@ -133,6 +140,14 @@ export default function Header({
     addDatabase(db);
     // Yeni yüklenen DB'yi hemen aktif et
     onDatabaseChange(db.id);
+    if (db.is_sme_domain === false) {
+      setDomainToast(
+        db.domain_warning ||
+          "Uyarı: Yüklediğiniz veri seti KOBİ / ticari işletme süreçleriyle ilgili görünmüyor. Daha sağlıklı iş zekası analizleri için satış, müşteri, ürün veya stok verileri içeren KOBİ odaklı bir veri seti yüklemeniz önerilir."
+      );
+    } else {
+      setDomainToast(null);
+    }
   };
 
   const handleDeleteDb = async (db: DatabaseSource) => {
@@ -216,6 +231,27 @@ export default function Header({
         onClose={() => setUploadOpen(false)}
         onUploaded={handleUploaded}
       />
+
+      {/* KOBİ Domain Uygunluk Uyarı Toast'ı */}
+      {domainToast && (
+        <div
+          role="alert"
+          className="fixed right-4 top-20 z-50 w-full max-w-md animate-fade-in rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 shadow-xl"
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            <p className="flex-1 leading-relaxed font-medium">{domainToast}</p>
+            <button
+              type="button"
+              onClick={() => setDomainToast(null)}
+              aria-label="Uyarıyı kapat"
+              className="rounded-lg p-1 text-amber-600 transition hover:bg-amber-100 hover:text-amber-800"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
     </>
   );
 }

@@ -10,6 +10,7 @@ import {
   Loader2,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   HardDrive,
 } from "lucide-react";
 import clsx from "clsx";
@@ -34,6 +35,7 @@ export default function DatabaseUploadModal({
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [domainWarning, setDomainWarning] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -41,6 +43,7 @@ export default function DatabaseUploadModal({
     setFile(null);
     setLabel("");
     setError(null);
+    setDomainWarning(null);
     setSuccess(false);
   };
 
@@ -50,12 +53,12 @@ export default function DatabaseUploadModal({
     onClose();
   };
 
-  const ALLOWED_EXTS = [".db", ".xlsx", ".xls", ".csv"];
+  const ALLOWED_EXTS = [".db", ".sqlite", ".sql", ".xlsx", ".xls", ".csv"];
 
   const validateFile = (f: File): string | null => {
     const lower = f.name.toLowerCase();
     if (!ALLOWED_EXTS.some((ext) => lower.endsWith(ext)))
-      return "Yalnızca .db, .xlsx, .xls veya .csv dosyaları kabul edilir.";
+      return "Yalnızca .db, .sqlite, .sql, .xlsx, .xls veya .csv dosyaları kabul edilir.";
     if (f.size > 60 * 1024 * 1024) return "Dosya boyutu 60 MB'ı aşamaz.";
     return null;
   };
@@ -88,6 +91,7 @@ export default function DatabaseUploadModal({
     if (!file) return;
     setIsUploading(true);
     setError(null);
+    setDomainWarning(null);
     try {
       const db = await apiUploadDb(file, label || stripExt(file.name));
       if (user?.id) {
@@ -103,7 +107,14 @@ export default function DatabaseUploadModal({
       }
       setSuccess(true);
       onUploaded(db);
-      setTimeout(() => { handleClose(); }, 1200);
+      if (db.is_sme_domain === false) {
+        setDomainWarning(
+          db.domain_warning ||
+            "Uyarı: Yüklediğiniz veri seti KOBİ / ticari işletme süreçleriyle ilgili görünmüyor. Daha sağlıklı iş zekası analizleri için satış, müşteri, ürün veya stok verileri içeren KOBİ odaklı bir veri seti yüklemeniz önerilir."
+        );
+      } else {
+        setTimeout(() => { handleClose(); }, 1200);
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Yükleme hatası.");
     } finally {
@@ -138,7 +149,7 @@ export default function DatabaseUploadModal({
               </div>
               <div>
                 <h2 className="text-sm font-bold text-slate-800">Veritabanı Yükle</h2>
-                <p className="text-[10px] text-slate-400">SQLite (.db), Excel (.xlsx/.xls) veya CSV — maks. 60 MB</p>
+                <p className="text-[10px] text-slate-400">SQLite (.db/.sqlite), SQL (.sql), Excel (.xlsx/.xls) veya CSV — maks. 60 MB</p>
               </div>
             </div>
             <button
@@ -169,7 +180,7 @@ export default function DatabaseUploadModal({
               <input
                 ref={fileRef}
                 type="file"
-                accept=".db,.xlsx,.xls,.csv"
+                accept=".db,.sqlite,.sql,.xlsx,.xls,.csv"
                 className="hidden"
                 onChange={handleInputChange}
               />
@@ -192,7 +203,7 @@ export default function DatabaseUploadModal({
               ) : (
                 <div className="text-center">
                   <p className="text-sm font-medium text-slate-600">
-                    .db / .xlsx / .xls / .csv dosyasını sürükleyin veya seçin
+                    .db / .sqlite / .sql / .xlsx / .xls / .csv dosyasını sürükleyin veya seçin
                   </p>
                   <p className="text-xs text-slate-400">Maksimum 60 MB</p>
                 </div>
@@ -220,6 +231,23 @@ export default function DatabaseUploadModal({
               <div className="flex items-start gap-2 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{error}</span>
+              </div>
+            )}
+
+            {/* KOBİ Alanı Uygunluk Uyarısı */}
+            {domainWarning && (
+              <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  <span className="leading-relaxed">{domainWarning}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  className="w-full rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-700"
+                >
+                  Anladım, Kapat
+                </button>
               </div>
             )}
 

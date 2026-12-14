@@ -5,6 +5,7 @@ import React, { useState, useRef, useCallback } from "react";
 import { MockResponse } from "@/lib/mockData";
 import DataTable from "./DataTable";
 import AnalyticsChart from "./AnalyticsChart";
+import { formatSQL } from "@/lib/formatSql";
 import {
   CheckCircle2,
   AlertCircle,
@@ -247,8 +248,8 @@ export default function ResultDashboard({
               <span className="h-2.5 w-2.5 rounded-full bg-slate-500" />
               <span className="ml-2 text-xs text-slate-400">hata_kaydi.sql</span>
             </div>
-            <pre className="sql-code overflow-x-auto p-4 text-rose-400">
-              {result.sql}
+            <pre className="sql-code whitespace-pre-wrap break-words p-4 text-rose-400">
+              {formatSQL(result.sql)}
             </pre>
           </div>
         )}
@@ -476,8 +477,8 @@ export default function ResultDashboard({
               <span className="h-2.5 w-2.5 rounded-full bg-green-400" />
               <span className="ml-2 text-xs text-slate-400">generated.sql</span>
             </div>
-            <pre className="sql-code overflow-x-auto p-4 text-emerald-400">
-              {result.sql}
+            <pre className="sql-code whitespace-pre-wrap break-words p-4 text-emerald-400">
+              {formatSQL(result.sql)}
             </pre>
           </div>
         )}

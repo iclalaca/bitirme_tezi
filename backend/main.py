@@ -294,29 +294,324 @@ def _read_schema(db_path: Path) -> list[dict]:
 
 
 def _schema_to_text(schema: list[dict]) -> str:
-    """Şemayı LLM prompt'una eklenecek metin formatına çevirir."""
+    """Şemayı LLM prompt'una eklenecek MCP şema ve iş kuralı bağlamı formatına çevirir."""
     lines = []
+    table_cols: dict[str, set[str]] = {}
     for t in schema:
         col_defs = ", ".join(f"{c['name']} {c['type']}" for c in t["columns"])
         lines.append(f"CREATE TABLE {t['table']} ({col_defs});")
+        table_cols[t["table"]] = {c["name"] for c in t["columns"]}
+
+    business_notes = []
+    if "Siparisler" in table_cols and "Durum" in table_cols["Siparisler"]:
+        business_notes.append(
+            "-- [Siparisler] İş Kuralı: Ciro, satış tutarı, sipariş adedi ve müşteri harcaması hesaplanırken "
+            "aksi belirtilmedikçe iptal edilen siparişleri hariç tut (Siparisler.Durum != 'İptal')."
+        )
+    if "Urunler" in table_cols and "AktifMi" in table_cols["Urunler"]:
+        business_notes.append(
+            "-- [Urunler] İş Kuralı: Ürün listeleme, sayma ve stok analizlerinde "
+            "aksi belirtilmedikçe yalnızca aktif ürünleri getir (Urunler.AktifMi = 1)."
+        )
+    if business_notes:
+        lines.append("")
+        lines.extend(business_notes)
+
     return "\n".join(lines)
 
 
-# ── Excel / CSV → SQLite dönüştürücü ──────────────────────────────────────
+# ── SQL / Excel / CSV → SQLite dönüştürücü ────────────────────────────────
+
+def _replace_outside_single_quotes(sql: str, replacer) -> str:
+    """Tek tırnaklı string literalleri dışındaki SQL parçalarına dönüşüm uygular."""
+    parts = []
+    i = 0
+    n = len(sql)
+    buf = []
+    in_sq = False
+    while i < n:
+        ch = sql[i]
+        if not in_sq:
+            if ch == "'":
+                if buf:
+                    parts.append(replacer("".join(buf)))
+                    buf = []
+                in_sq = True
+                buf.append(ch)
+            else:
+                buf.append(ch)
+        else:
+            buf.append(ch)
+            if ch == "\\" and i + 1 < n:
+                # MySQL \' kaçışını SQLite '' kaçışına çevir
+                nxt = sql[i + 1]
+                if nxt == "'":
+                    buf.pop()
+                    buf.append("''")
+                    i += 1
+                elif nxt == "\\":
+                    buf.pop()
+                    buf.append("\\")
+                    i += 1
+            elif ch == "'" and i + 1 < n and sql[i + 1] == "'":
+                buf.append("'")
+                i += 1
+            elif ch == "'":
+                parts.append("".join(buf))
+                buf = []
+                in_sq = False
+        i += 1
+    if buf:
+        parts.append("".join(buf) if in_sq else replacer("".join(buf)))
+    return "".join(parts)
+
+
+def _split_sql_statements(sql_text: str) -> list[str]:
+    """SQL metnini string literalleri ve yorumları dikkate alarak ifadelere böler."""
+    statements: list[str] = []
+    buf: list[str] = []
+    i = 0
+    n = len(sql_text)
+    in_sq = False
+    in_dq = False
+    in_bt = False
+
+    while i < n:
+        ch = sql_text[i]
+        nxt = sql_text[i + 1] if i + 1 < n else ""
+
+        if not in_sq and not in_dq and not in_bt:
+            # Satır yorumu: -- ...
+            if ch == "-" and nxt == "-":
+                while i < n and sql_text[i] != "\n":
+                    i += 1
+                continue
+            # MySQL # yorumu
+            if ch == "#":
+                while i < n and sql_text[i] != "\n":
+                    i += 1
+                continue
+            # Blok yorumu: /* ... */ (MySQL /*! ... */ dahil)
+            if ch == "/" and nxt == "*":
+                i += 2
+                while i + 1 < n and not (sql_text[i] == "*" and sql_text[i + 1] == "/"):
+                    i += 1
+                i += 2
+                continue
+            if ch == "'":
+                in_sq = True
+                buf.append(ch)
+            elif ch == '"':
+                in_dq = True
+                buf.append(ch)
+            elif ch == "`":
+                in_bt = True
+                buf.append(ch)
+            elif ch == ";":
+                stmt = "".join(buf).strip()
+                if stmt:
+                    statements.append(stmt)
+                buf = []
+            else:
+                buf.append(ch)
+        else:
+            buf.append(ch)
+            if in_sq:
+                if ch == "\\" and i + 1 < n:
+                    buf.append(sql_text[i + 1])
+                    i += 1
+                elif ch == "'" and nxt == "'":
+                    buf.append("'")
+                    i += 1
+                elif ch == "'":
+                    in_sq = False
+            elif in_dq:
+                if ch == '"' and nxt == '"':
+                    buf.append('"')
+                    i += 1
+                elif ch == '"':
+                    in_dq = False
+            elif in_bt:
+                if ch == "`":
+                    in_bt = False
+        i += 1
+
+    tail = "".join(buf).strip()
+    if tail:
+        statements.append(tail)
+    return statements
+
+
+def _clean_sql_statement_for_sqlite(stmt: str) -> Optional[str]:
+    """
+    MySQL / PostgreSQL kaynaklı ifadeleri SQLite uyumlu hale getirir.
+    Yalnızca DROP TABLE, CREATE TABLE ve INSERT ifadelerini döndürür;
+    SET, USE, LOCK TABLES, CREATE DATABASE vb. ifadeleri atlar.
+    """
+    stripped = stmt.strip()
+    if not stripped:
+        return None
+
+    upper = stripped.upper()
+
+    # Sadece tablo oluşturma, veri ekleme ve DROP TABLE ifadelerini çalıştır
+    if not (
+        upper.startswith("CREATE TABLE")
+        or upper.startswith("INSERT INTO")
+        or upper.startswith("INSERT IGNORE INTO")
+        or upper.startswith("DROP TABLE")
+    ):
+        return None
+
+    def _clean_non_string(part: str) -> str:
+        # Backtick → çift tırnak
+        p = part.replace("`", '"')
+        # PostgreSQL public. şema öneki
+        p = re.sub(r'\b"?public"?\.', "", p, flags=re.IGNORECASE)
+        # PostgreSQL tip cast'leri (::integer, ::text, ::timestamp vb.)
+        p = re.sub(r"::[a-zA-Z_][a-zA-Z0-9_\s\[\]]*", "", p)
+        return p
+
+    cleaned = _replace_outside_single_quotes(stripped, _clean_non_string)
+
+    if upper.startswith("DROP TABLE"):
+        cleaned = re.sub(r"\s+(CASCADE|RESTRICT)\s*$", "", cleaned, flags=re.IGNORECASE)
+        return cleaned
+
+    if upper.startswith("INSERT IGNORE INTO"):
+        cleaned = re.sub(r"^INSERT\s+IGNORE\s+INTO\b", "INSERT OR IGNORE INTO", cleaned, count=1, flags=re.IGNORECASE)
+        return cleaned
+
+    if upper.startswith("INSERT INTO"):
+        return cleaned
+
+    # CREATE TABLE temizliği
+    # 1. Sondaki MySQL tablo seçeneklerini (ENGINE=..., CHARSET=..., AUTO_INCREMENT=..., COMMENT=...) kaldır
+    last_paren = cleaned.rfind(")")
+    if last_paren != -1:
+        cleaned = cleaned[: last_paren + 1]
+
+    # 2. PostgreSQL SERIAL / BIGSERIAL / SMALLSERIAL
+    cleaned = re.sub(
+        r"\b(?:BIG|SMALL)?SERIAL\b",
+        "INTEGER",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+
+    # 3. MySQL AUTO_INCREMENT temizliği (PRIMARY KEY varsa INTEGER'a çevir)
+    cleaned = re.sub(
+        r"\b(?:BIG|MEDIUM|SMALL|TINY)?INT(?:\(\d+\))?\s+(?:UNSIGNED\s+)?(?:NOT\s+NULL\s+)?PRIMARY\s+KEY\s+AUTO_INCREMENT\b",
+        "INTEGER PRIMARY KEY AUTOINCREMENT",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    cleaned = re.sub(r"\bAUTO_INCREMENT(?:\s*=\s*\d+)?\b", "", cleaned, flags=re.IGNORECASE)
+
+    # 4. MySQL / PostgreSQL sütun nitelikleri
+    cleaned = re.sub(r"\bUNSIGNED\b", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\bZEROFILL\b", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\bCHARACTER\s+SET\s+[a-zA-Z0-9_]+\b", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\bCOLLATE\s+[a-zA-Z0-9_]+\b", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\bON\s+UPDATE\s+CURRENT_TIMESTAMP(?:\(\d*\))?\b", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\bCOMMENT\s+'(?:''|[^'])*'", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\bENUM\s*\([^)]*\)", "TEXT", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\bUSING\s+(?:BTREE|HASH)\b", "", cleaned, flags=re.IGNORECASE)
+
+    # 5. MySQL satır içi UNIQUE KEY / KEY / INDEX tanımları
+    cleaned = re.sub(
+        r",\s*UNIQUE\s+(?:KEY|INDEX)\s+(?:\"[^\"]+\"|\w+)\s*(\([^)]+\))",
+        r", UNIQUE \1",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    cleaned = re.sub(
+        r",\s*(?:FULLTEXT\s+|SPATIAL\s+)?(?:KEY|INDEX)\s+(?:\"[^\"]+\"|\w+)\s*\([^)]+\)",
+        "",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+
+    return cleaned
+
+
+def _convert_sql_to_sqlite(src: Path, dest: Path) -> list[dict]:
+    """
+    .sql dosyasını güvenli bir bellek içi SQLite veritabanında çalıştırır,
+    oluşan tabloları doğrular ve dest yoluna .db dosyası olarak kaydeder.
+    """
+    raw_bytes = src.read_bytes()
+    sql_text = None
+    for enc in ("utf-8-sig", "utf-8", "latin1"):
+        try:
+            sql_text = raw_bytes.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    if sql_text is None:
+        raise HTTPException(status_code=400, detail="SQL dosyası okunamadı (geçersiz karakter kodlaması).")
+
+    statements = _split_sql_statements(sql_text)
+    mem_conn = sqlite3.connect(":memory:")
+    executed_tables = 0
+    last_error: Optional[str] = None
+
+    try:
+        cur = mem_conn.cursor()
+        for stmt in statements:
+            cleaned = _clean_sql_statement_for_sqlite(stmt)
+            if not cleaned:
+                continue
+            try:
+                cur.execute(cleaned)
+                if cleaned.upper().startswith("CREATE TABLE"):
+                    executed_tables += 1
+            except sqlite3.Error as exc:
+                last_error = str(exc)
+                # CREATE TABLE başarısız olduysa anlamlı hata vermek için kaydet
+                if cleaned.upper().startswith("CREATE TABLE"):
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"SQL tablo oluşturma hatası: {exc}",
+                    )
+        mem_conn.commit()
+
+        tables = cur.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+        ).fetchall()
+        if not tables:
+            detail_msg = "SQL dosyasında geçerli bir CREATE TABLE ifadesi bulunamadı."
+            if last_error:
+                detail_msg += f" ({last_error})"
+            raise HTTPException(status_code=400, detail=detail_msg)
+
+        disk_conn = sqlite3.connect(str(dest))
+        try:
+            mem_conn.backup(disk_conn)
+        finally:
+            disk_conn.close()
+    finally:
+        mem_conn.close()
+
+    return _read_schema(dest)
+
 
 def _convert_to_sqlite(src: Path, dest: Path) -> list[dict]:
     """
-    .xlsx / .xls / .csv dosyasını SQLite'a dönüştürür.
+    .sql / .xlsx / .xls / .csv dosyasını SQLite'a dönüştürür.
     Her sheet / dosya ayrı bir tablo olarak kaydedilir.
     Dönüştürülen şemayı döndürür.
     """
+    ext = src.suffix.lower()
+    if ext == ".sql":
+        return _convert_sql_to_sqlite(src, dest)
+
     if not PANDAS_OK:
         raise HTTPException(
             status_code=503,
-            detail="Excel/CSV dönüştürme için pandas kurulu değil. Lütfen .db dosyası yükleyin.",
+            detail="Excel/CSV dönüştürme için pandas kurulu değil. Lütfen .db veya .sql dosyası yükleyin.",
         )
 
-    ext = src.suffix.lower()
     conn = sqlite3.connect(str(dest))
     try:
         if ext == ".csv":
@@ -340,6 +635,110 @@ def _convert_to_sqlite(src: Path, dest: Path) -> list[dict]:
         conn.close()
 
     return _read_schema(dest)
+
+
+# ── KOBİ Domain Uygunluk Kontrolü ──────────────────────────────────────────
+
+_SME_WARNING_MSG = (
+    "Uyarı: Yüklediğiniz veri seti KOBİ / ticari işletme süreçleriyle ilgili görünmüyor. "
+    "Daha sağlıklı iş zekası analizleri için satış, müşteri, ürün veya stok verileri içeren "
+    "KOBİ odaklı bir veri seti yüklemeniz önerilir."
+)
+
+_TR_TRANS = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
+
+_SME_KEYWORDS = {
+    # Türkçe KOBİ / ticari kavramlar
+    "satis", "siparis", "musteri", "urun", "stok", "kategori", "odeme", "fatura",
+    "gelir", "gider", "tedarik", "tedarikci", "calisan", "personel", "maas",
+    "departman", "magaza", "sube", "depo", "kargo", "teslimat", "indirim",
+    "iskonto", "iade", "cari", "sepet", "teklif", "sozlesme", "bayi", "marka",
+    "fiyat", "tutar", "miktar", "adet", "ciro", "kar", "maliyet", "vergi", "kdv",
+    "bakiye", "hesap", "tahsilat", "alacak", "borc", "cek", "senet", "pos",
+    "kasa", "banka", "muhasebe", "finans", "envanter", "raf", "barkod", "sku",
+    "firma", "sirket", "ticaret", "perakende", "toptan", "satinalma",
+    # İngilizce KOBİ / ticari kavramlar
+    "sale", "sales", "order", "orders", "customer", "customers", "client",
+    "clients", "product", "products", "item", "items", "stock", "inventory",
+    "category", "categories", "payment", "payments", "invoice", "invoices",
+    "revenue", "income", "expense", "expenses", "supplier", "suppliers",
+    "vendor", "vendors", "employee", "employees", "staff", "salary", "payroll",
+    "store", "branch", "warehouse", "shipping", "delivery", "discount",
+    "refund", "return", "cart", "price", "amount", "total", "quantity", "qty",
+    "profit", "cost", "tax", "vat", "balance", "account", "ledger", "commerce",
+    "retail", "ecommerce", "b2b", "crm", "erp", "company", "merchant", "unit",
+}
+
+
+def _tokenize_identifier(name: str) -> set[str]:
+    norm = name.translate(_TR_TRANS)
+    # camelCase ayır
+    norm = re.sub(r"([a-z])([A-Z])", r"\1_\2", norm).lower()
+    return {tok for tok in re.split(r"[^a-z0-9]+", norm) if len(tok) >= 2}
+
+
+def _match_sme_tokens(tokens: set[str]) -> set[str]:
+    hits = set()
+    for tok in tokens:
+        if tok in _SME_KEYWORDS:
+            hits.add(tok)
+            continue
+        for kw in _SME_KEYWORDS:
+            if len(kw) >= 4 and tok.startswith(kw):
+                hits.add(kw)
+                break
+    return hits
+
+
+def _check_sme_domain(schema: list[dict]) -> tuple[bool, Optional[str]]:
+    """
+    Veritabanı şemasındaki tablo ve sütun adlarını analiz ederek
+    veri setinin KOBİ / ticari işletme süreçleriyle ilgili olup olmadığını belirler.
+    """
+    if not schema:
+        return False, _SME_WARNING_MSG
+
+    table_matches = set()
+    all_matches = set()
+
+    for tbl in schema:
+        t_tokens = _tokenize_identifier(tbl.get("table", ""))
+        t_hits = _match_sme_tokens(t_tokens)
+        table_matches.update(t_hits)
+        all_matches.update(t_hits)
+        for col in tbl.get("columns", []):
+            c_tokens = _tokenize_identifier(col.get("name", ""))
+            all_matches.update(_match_sme_tokens(c_tokens))
+
+    # Güçlü kural eşleşmesi: tablo adında KOBİ terimi varsa veya en az 2 farklı KOBİ anahtar kelimesi geçtiyse
+    if table_matches or len(all_matches) >= 2:
+        return True, None
+
+    # Belirsiz veya eşleşmesiz durumda LLM kontrolü (Gemini mevcutsa)
+    client = _get_gemini_client()
+    if client is not None:
+        try:
+            schema_summary = "; ".join(
+                f"{t['table']}({', '.join(c['name'] for c in t['columns'][:12])})"
+                for t in schema[:10]
+            )
+            prompt = (
+                "Aşağıdaki veritabanı şemasının KOBİ / ticari işletme süreçleriyle "
+                "(satış, sipariş, müşteri, ürün, stok, kategori, ödeme, fatura, gelir, gider, tedarik, çalışan vb.) "
+                "ilgili olup olmadığını değerlendir. Spor, film, hava durumu, tıbbi veri, oyun vb. ilgisiz alanlar için false döndür.\n"
+                f"Şema: {schema_summary}\n"
+                'Sadece JSON döndür: {"is_sme": true} veya {"is_sme": false}'
+            )
+            resp = _generate_content_with_fallback(client, prompt)
+            raw = (resp.text or "").strip()
+            m = re.search(r'"is_sme"\s*:\s*(true|false)', raw, re.IGNORECASE)
+            if m:
+                is_sme = m.group(1).lower() == "true"
+                return (True, None) if is_sme else (False, _SME_WARNING_MSG)
+        except Exception:
+            pass
+
+    return False, _SME_WARNING_MSG
 
 
 # ── SQL güvenlik kontrolü ──────────────────────────────────────────────────
@@ -476,7 +875,7 @@ async def me(user: dict = Depends(_require_user)):
 # B) VERİTABANI UPLOAD / LIST / DELETE  (Excel/CSV + Introspection eklendi)
 # ===========================================================================
 
-_ALLOWED_EXTS = {".db", ".xlsx", ".xls", ".csv"}
+_ALLOWED_EXTS = {".db", ".sqlite", ".sql", ".xlsx", ".xls", ".csv"}
 
 
 @app.post("/api/db/upload")
@@ -497,7 +896,7 @@ async def upload_db(
     if ext not in _ALLOWED_EXTS:
         raise HTTPException(
             status_code=400,
-            detail=f"Desteklenmeyen dosya türü. İzin verilenler: {', '.join(_ALLOWED_EXTS)}"
+            detail=f"Desteklenmeyen dosya türü. İzin verilenler: {', '.join(sorted(_ALLOWED_EXTS))}"
         )
 
     db_id      = secrets.token_urlsafe(16)
@@ -513,16 +912,19 @@ async def upload_db(
     file.file.close()
 
     try:
-        if ext == ".db":
+        if ext in (".db", ".sqlite"):
             # Doğrudan kopyala
             shutil.move(str(tmp_path), str(dest_path))
             schema = _read_schema(dest_path)
         else:
-            # Excel / CSV → SQLite dönüştür
+            # SQL / Excel / CSV → SQLite dönüştür
             schema = _convert_to_sqlite(tmp_path, dest_path)
     finally:
         if tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
+
+    # KOBİ alanı uygunluk kontrolü
+    is_sme_domain, domain_warning = _check_sme_domain(schema)
 
     # Sadece tablo adlarını kaydet (tam şema /api/auth/me veya /api/db/list ile gelir)
     table_names = [t["table"] for t in schema]
@@ -540,7 +942,13 @@ async def upload_db(
     data["users"][user["id"]]["databases"].append(db_record)
     save_auth(data)
 
-    return {**db_record, "schema": schema, "exists": True}
+    return {
+        **db_record,
+        "schema": schema,
+        "exists": True,
+        "is_sme_domain": is_sme_domain,
+        "domain_warning": domain_warning,
+    }
 
 
 @app.get("/api/db/list")
@@ -786,6 +1194,9 @@ Kurallar:
 - DROP, DELETE, UPDATE, INSERT, ALTER içeren sorgular üretme.
 - Tablo ve sütun adlarını şemadaki gibi tam olarak kullan.
 - Türkçe karakter içeren değerleri doğru yaz.
+- Yalnızca kullanıcının sorusunda istenen temel sütunları seç; gereksiz ekstra açıklama sütunları ekleme.
+- Ciro, satış tutarı, sipariş adedi ve müşteri harcaması hesaplanırken aksi belirtilmedikçe iptal edilen siparişleri hariç tut (Durum != 'İptal').
+- Ürün listeleme, sayma ve stok analizlerinde aksi belirtilmedikçe yalnızca aktif ürünleri getir (AktifMi = 1).
 - Sadece SQL kodu döndür, açıklama ekleme, markdown kullanma.
 """
 

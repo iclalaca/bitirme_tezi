@@ -185,7 +185,7 @@ export default function DatabaseSelector({
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-700 active:scale-[0.99]"
               >
                 <Plus className="h-4 w-4 shrink-0" />
-                <span>Yeni Veritabanı Yükle (.db / .csv / .xlsx)</span>
+                <span>Yeni Veritabanı Yükle (.db / .sqlite / .sql / .csv / .xlsx)</span>
               </button>
             </div>
           )}

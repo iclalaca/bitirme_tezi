@@ -25,6 +25,8 @@ export interface ApiDatabase {
   label: string;
   uploaded_at: string;
   exists?: boolean;
+  is_sme_domain?: boolean;
+  domain_warning?: string | null;
 }
 
 export interface AuthResponse {
