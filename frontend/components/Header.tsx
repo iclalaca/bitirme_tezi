@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Zap, LogOut, Building2, ChevronDown, User, AlertTriangle, X } from "lucide-react";
+import { Zap, LogOut, Building2, ChevronDown, User, AlertTriangle, X, Plus } from "lucide-react";
 import DatabaseSelector from "./DatabaseSelector";
 import DatabaseUploadModal from "./DatabaseUploadModal";
 import { DatabaseSource } from "@/lib/databases";
@@ -16,6 +16,7 @@ interface HeaderProps {
   activeDatabaseId: string | null;
   onDatabaseChange: (id: string | null) => void;
   onDatabaseDeleted?: (db: DatabaseSource) => void;
+  onResetToHome?: () => void;
   uploadOpen?: boolean;
   onUploadOpenChange?: (open: boolean) => void;
 }
@@ -115,6 +116,7 @@ export default function Header({
   activeDatabaseId,
   onDatabaseChange,
   onDatabaseDeleted,
+  onResetToHome,
   uploadOpen: controlledUploadOpen,
   onUploadOpenChange,
 }: HeaderProps) {
@@ -184,8 +186,13 @@ export default function Header({
       <header className="relative border-b border-white/15 bg-[#284B77] text-white">
         <div className="relative mx-auto max-w-7xl px-4 py-4 sm:px-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            {/* Logo + Başlık */}
-            <div className="flex items-center gap-4">
+            {/* Logo + Başlık (tıklanınca temiz ana ekrana döner) */}
+            <button
+              type="button"
+              onClick={onResetToHome}
+              title="Ana ekrana dön"
+              className="flex items-center gap-4 text-left transition opacity-95 hover:opacity-100 focus:outline-none cursor-pointer"
+            >
               <img
                 src="/icon.svg"
                 alt="KOBİ İş Zekası"
@@ -206,10 +213,21 @@ export default function Header({
                   MCP Destekli · Self-Healing Text-to-SQL · Gerçek Zamanlı Analitik
                 </p>
               </div>
-            </div>
+            </button>
 
-            {/* Sağ: Kullanıcı menüsü + DB seçici */}
-            <div className="flex items-center gap-2">
+            {/* Sağ: + Yeni Sorgu + Kullanıcı menüsü + DB seçici */}
+            <div className="flex flex-wrap items-center gap-2">
+              {onResetToHome && activeDatabaseId && (
+                <button
+                  type="button"
+                  onClick={onResetToHome}
+                  title="Temiz yeni sorgu ekranına dön"
+                  className="flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/15 px-3 py-2 text-xs font-semibold text-white shadow-sm backdrop-blur-md transition hover:border-indigo-300/60 hover:bg-white/25 active:scale-95"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Yeni Sorgu</span>
+                </button>
+              )}
               <UserMenu />
               <div className="h-8 w-px bg-white/10 hidden sm:block" />
               <DatabaseSelector

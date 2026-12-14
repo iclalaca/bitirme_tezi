@@ -320,6 +320,437 @@ def _schema_to_text(schema: list[dict]) -> str:
     return "\n".join(lines)
 
 
+# ── Dinamik Hızlı Sorgu Üretimi ve SQL Doğrulama ──────────────────────────
+
+_QUICK_COLORS = ("blue", "emerald", "violet", "amber", "rose")
+
+
+def _quote_ident(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _validate_quick_suggestion_sql(db_path: Path, sql: str) -> bool:
+    """Üretilen hızlı sorgu SQL'inin salt-okunur ve SQLite üzerinde çalışabilir olduğunu doğrular."""
+    cleaned = (sql or "").strip()
+    if not cleaned:
+        return False
+    upper_start = cleaned.lstrip("(").upper()
+    if not (upper_start.startswith("SELECT") or upper_start.startswith("WITH")):
+        return False
+    if not _is_safe_sql(cleaned):
+        return False
+    try:
+        _run_sql(db_path, cleaned)
+        return True
+    except sqlite3.Error:
+        return False
+
+
+def _classify_table_columns(db_path: Path, table_info: dict) -> dict:
+    """Tablo sütunlarını id, bool, date, numeric, text olarak sınıflandırır."""
+    table_name = table_info["table"]
+    cols = table_info.get("columns", [])
+    sample_row: dict[str, object] = {}
+    try:
+        c_names, s_rows = _run_sql(db_path, f"SELECT * FROM {_quote_ident(table_name)} LIMIT 1")
+        if s_rows:
+            sample_row = dict(zip(c_names, s_rows[0]))
+    except sqlite3.Error:
+        pass
+
+    id_cols, bool_cols, date_cols, num_cols, text_cols = [], [], [], [], []
+    for col in cols:
+        cname = col["name"]
+        ctype = (col.get("type") or "").upper()
+        clower = cname.lower()
+
+        is_id = (
+            clower == "id"
+            or clower.endswith("_id")
+            or (len(cname) > 2 and cname.endswith("ID"))
+            or (len(clower) > 2 and clower.endswith("id") and "INT" in ctype)
+        )
+        is_bool = (
+            clower in {"aktif", "aktifmi", "is_active", "isactive", "silindimi", "onaylimi"}
+            or cname.endswith(("Mi", "Mu", "Mı", "Mü"))
+        )
+        is_date = (
+            "DATE" in ctype
+            or "TIME" in ctype
+            or any(k in clower for k in ("tarih", "date", "zaman", "created", "updated"))
+        )
+        sample_val = sample_row.get(cname)
+        is_num = (
+            any(k in ctype for k in ("INT", "REAL", "FLOAT", "NUM", "DEC", "DOUBLE"))
+            or isinstance(sample_val, (int, float))
+        )
+
+        if is_id:
+            id_cols.append(cname)
+        elif is_bool:
+            bool_cols.append(cname)
+        elif is_date:
+            date_cols.append(cname)
+        elif is_num:
+            num_cols.append(cname)
+        else:
+            text_cols.append(cname)
+
+    return {
+        "table": table_name,
+        "id_cols": id_cols,
+        "bool_cols": bool_cols,
+        "date_cols": date_cols,
+        "num_cols": num_cols,
+        "text_cols": text_cols,
+        "all_cols": [c["name"] for c in cols],
+    }
+
+
+def _build_deterministic_quick_suggestions(db_path: Path, schema: list[dict]) -> list[dict]:
+    """Herhangi bir SQLite şeması için kategorize, SQLite üzerinde doğrulanmış hızlı sorgular üretir."""
+    if not schema or not db_path.exists():
+        return []
+
+    table_names = {t.get("table", "") for t in schema}
+    candidates: list[dict] = []
+
+    # KOBİ satış şeması algılanırsa zengin iş zekası sorgularını önceliklendir
+    if {"Siparisler", "Urunler", "Musteriler", "SiparisDetay"}.issubset(table_names):
+        candidates.extend([
+            {
+                "id": "qs-top-products",
+                "category": "Performans",
+                "icon": "🏆",
+                "label": "En çok satan 5 ürün",
+                "description": "Adet ve ciro bazında en yüksek satış yapan ürünler",
+                "color": "blue",
+                "sql": (
+                    "SELECT u.UrunAdi, SUM(sd.Adet) AS ToplamSatisAdedi, "
+                    "ROUND(SUM(sd.SatirToplami), 2) AS ToplamCiro "
+                    "FROM SiparisDetay sd "
+                    "JOIN Urunler u ON sd.UrunID = u.UrunID "
+                    "GROUP BY u.UrunID, u.UrunAdi "
+                    "ORDER BY ToplamSatisAdedi DESC LIMIT 5"
+                ),
+            },
+            {
+                "id": "qs-low-stock",
+                "category": "Kritik Durum",
+                "icon": "⚠️",
+                "label": "Stoğu kritik ürünler",
+                "description": "20 adetten az stok kalan aktif ürünlerin listesi",
+                "color": "amber",
+                "sql": (
+                    "SELECT UrunAdi, StokMiktari, Marka, BirimFiyat "
+                    "FROM Urunler "
+                    "WHERE StokMiktari < 20 AND AktifMi = 1 "
+                    "ORDER BY StokMiktari ASC"
+                ),
+            },
+            {
+                "id": "qs-monthly-trend",
+                "category": "Trend & Dağılım",
+                "icon": "📈",
+                "label": "Aylık ciro ve sipariş trendi",
+                "description": "Aylara göre sipariş sayısı ve toplam ciro gelişimi",
+                "color": "emerald",
+                "sql": (
+                    "SELECT strftime('%Y-%m', SiparisTarihi) AS Ay, "
+                    "COUNT(*) AS SiparisSayisi, "
+                    "ROUND(SUM(ToplamTutar), 2) AS ToplamCiro "
+                    "FROM Siparisler "
+                    "WHERE Durum != 'İptal' "
+                    "GROUP BY Ay ORDER BY Ay ASC"
+                ),
+            },
+            {
+                "id": "qs-regional-sales",
+                "category": "Genel Özet",
+                "icon": "🗺️",
+                "label": "Bölge bazlı satış dağılımı",
+                "description": "Bölgelere göre toplam sipariş ve ciro karşılaştırması",
+                "color": "violet",
+                "sql": (
+                    "SELECT m.Bolge, COUNT(s.SiparisID) AS SiparisSayisi, "
+                    "ROUND(SUM(s.ToplamTutar), 2) AS ToplamCiro "
+                    "FROM Siparisler s "
+                    "JOIN Musteriler m ON s.MusteriID = m.MusteriID "
+                    "WHERE s.Durum != 'İptal' "
+                    "GROUP BY m.Bolge ORDER BY ToplamCiro DESC"
+                ),
+            },
+            {
+                "id": "qs-cancel-cities",
+                "category": "Detaylı Analiz",
+                "icon": "❌",
+                "label": "İptal oranı en yüksek şehirler",
+                "description": "Şehir bazında iptal sayısı ve iptal oranı analizi",
+                "color": "rose",
+                "sql": (
+                    "SELECT m.Sehir, COUNT(*) AS ToplamSiparis, "
+                    "SUM(CASE WHEN s.Durum = 'İptal' THEN 1 ELSE 0 END) AS IptalSayisi, "
+                    "ROUND(100.0 * SUM(CASE WHEN s.Durum = 'İptal' THEN 1 ELSE 0 END) / COUNT(*), 2) AS IptalOraniYuzde "
+                    "FROM Siparisler s "
+                    "JOIN Musteriler m ON s.MusteriID = m.MusteriID "
+                    "GROUP BY m.Sehir HAVING COUNT(*) > 0 "
+                    "ORDER BY IptalOraniYuzde DESC, IptalSayisi DESC LIMIT 10"
+                ),
+            },
+        ])
+    else:
+        # Genel amaçlı şema analizi (CSV, Excel, özel .sql/.db)
+        classified = [_classify_table_columns(db_path, t) for t in schema]
+        # En zengin tabloyu ana tablo seç
+        classified.sort(
+            key=lambda c: (len(c["num_cols"]) * 3 + len(c["text_cols"]) * 2 + len(c["date_cols"]) * 2),
+            reverse=True,
+        )
+        primary = classified[0]
+        qt = _quote_ident(primary["table"])
+        num_cols = primary["num_cols"]
+        text_cols = primary["text_cols"]
+        date_cols = primary["date_cols"]
+
+        # 1. Genel Özet
+        if text_cols and num_cols:
+            tc, nc = _quote_ident(text_cols[0]), _quote_ident(num_cols[0])
+            candidates.append({
+                "id": "qs-summary",
+                "category": "Genel Özet",
+                "icon": "📊",
+                "label": f"{text_cols[0]} bazlı {num_cols[0]} özeti",
+                "description": f"{primary['table']} tablosunda {text_cols[0]} kırılımında toplam dağılım",
+                "color": "blue",
+                "sql": (
+                    f"SELECT {tc}, COUNT(*) AS KayitSayisi, ROUND(SUM({nc}), 2) AS Toplam_{_quote_ident(num_cols[0]).strip('\"')} "
+                    f"FROM {qt} WHERE {tc} IS NOT NULL GROUP BY {tc} ORDER BY 3 DESC LIMIT 10"
+                ),
+            })
+        elif num_cols:
+            nc = _quote_ident(num_cols[0])
+            candidates.append({
+                "id": "qs-summary",
+                "category": "Genel Özet",
+                "icon": "📊",
+                "label": f"{primary['table']} genel istatistikleri",
+                "description": f"Toplam kayıt, ortalama, minimum ve maksimum {num_cols[0]} değerleri",
+                "color": "blue",
+                "sql": (
+                    f"SELECT COUNT(*) AS ToplamKayit, ROUND(SUM({nc}), 2) AS Toplam, "
+                    f"ROUND(AVG({nc}), 2) AS Ortalama, MIN({nc}) AS EnDusuk, MAX({nc}) AS EnYuksek FROM {qt}"
+                ),
+            })
+        else:
+            candidates.append({
+                "id": "qs-summary",
+                "category": "Genel Özet",
+                "icon": "📊",
+                "label": f"{primary['table']} ilk 20 kayıt",
+                "description": f"{primary['table']} tablosundaki verilerin genel görünümü",
+                "color": "blue",
+                "sql": f"SELECT * FROM {qt} LIMIT 20",
+            })
+
+        # 2. Trend & Dağılım
+        if date_cols and num_cols:
+            dc, nc = _quote_ident(date_cols[0]), _quote_ident(num_cols[0])
+            candidates.append({
+                "id": "qs-trend",
+                "category": "Trend & Dağılım",
+                "icon": "📈",
+                "label": f"{date_cols[0]} bazlı {num_cols[0]} trendi",
+                "description": f"Zaman içinde {num_cols[0]} ve kayıt sayısı değişimi",
+                "color": "emerald",
+                "sql": (
+                    f"SELECT SUBSTR(CAST({dc} AS TEXT), 1, 10) AS Tarih, COUNT(*) AS KayitSayisi, "
+                    f"ROUND(SUM({nc}), 2) AS Toplam FROM {qt} WHERE {dc} IS NOT NULL "
+                    f"GROUP BY Tarih ORDER BY Tarih ASC LIMIT 20"
+                ),
+            })
+        elif len(text_cols) >= 2 and num_cols:
+            tc2, nc = _quote_ident(text_cols[1]), _quote_ident(num_cols[0])
+            candidates.append({
+                "id": "qs-trend",
+                "category": "Trend & Dağılım",
+                "icon": "📈",
+                "label": f"{text_cols[1]} kırılımında ortalama {num_cols[0]}",
+                "description": f"{text_cols[1]} gruplarına göre ortalama ve kayıt dağılımı",
+                "color": "emerald",
+                "sql": (
+                    f"SELECT {tc2}, COUNT(*) AS KayitSayisi, ROUND(AVG({nc}), 2) AS Ortalama "
+                    f"FROM {qt} WHERE {tc2} IS NOT NULL GROUP BY {tc2} ORDER BY Ortalama DESC LIMIT 10"
+                ),
+            })
+        elif text_cols:
+            tc = _quote_ident(text_cols[0])
+            candidates.append({
+                "id": "qs-trend",
+                "category": "Trend & Dağılım",
+                "icon": "📈",
+                "label": f"{text_cols[0]} frekans dağılımı",
+                "description": f"En sık tekrar eden {text_cols[0]} değerleri",
+                "color": "emerald",
+                "sql": (
+                    f"SELECT {tc}, COUNT(*) AS KayitSayisi FROM {qt} "
+                    f"WHERE {tc} IS NOT NULL GROUP BY {tc} ORDER BY KayitSayisi DESC LIMIT 10"
+                ),
+            })
+
+        # 3. Detaylı Analiz
+        if num_cols:
+            nc = _quote_ident(num_cols[0])
+            select_cols = [_quote_ident(c) for c in (text_cols[:2] + num_cols[:2])][:4]
+            if not select_cols:
+                select_cols = ["*"]
+            candidates.append({
+                "id": "qs-top",
+                "category": "Detaylı Analiz",
+                "icon": "🏆",
+                "label": f"En yüksek {num_cols[0]} değerine sahip 10 kayıt",
+                "description": f"{num_cols[0]} sütununa göre en yüksek performanslı kayıtlar",
+                "color": "violet",
+                "sql": f"SELECT {', '.join(select_cols)} FROM {qt} WHERE {nc} IS NOT NULL ORDER BY {nc} DESC LIMIT 10",
+            })
+
+            # 4. Kritik / Düşük Değerler
+            candidates.append({
+                "id": "qs-low",
+                "category": "Kritik Durum",
+                "icon": "⚠️",
+                "label": f"En düşük {num_cols[0]} değerine sahip 10 kayıt",
+                "description": f"Dikkat gerektiren düşük {num_cols[0]} değerlerinin listesi",
+                "color": "amber",
+                "sql": f"SELECT {', '.join(select_cols)} FROM {qt} WHERE {nc} IS NOT NULL ORDER BY {nc} ASC LIMIT 10",
+            })
+
+        # 5. İkinci tablo veya ek metrik analizi
+        if len(classified) > 1:
+            sec = classified[1]
+            sqt = _quote_ident(sec["table"])
+            if sec["text_cols"] and sec["num_cols"]:
+                stc, snc = _quote_ident(sec["text_cols"][0]), _quote_ident(sec["num_cols"][0])
+                sec_sql = (
+                    f"SELECT {stc}, COUNT(*) AS KayitSayisi, ROUND(SUM({snc}), 2) AS Toplam "
+                    f"FROM {sqt} WHERE {stc} IS NOT NULL GROUP BY {stc} ORDER BY Toplam DESC LIMIT 10"
+                )
+            else:
+                sec_sql = f"SELECT * FROM {sqt} LIMIT 15"
+            candidates.append({
+                "id": "qs-secondary",
+                "category": "Karşılaştırma",
+                "icon": "🔍",
+                "label": f"{sec['table']} tablosu özeti",
+                "description": f"{sec['table']} tablosundaki temel kayıtların analizi",
+                "color": "rose",
+                "sql": sec_sql,
+            })
+        elif len(num_cols) >= 2 and text_cols:
+            tc, nc2 = _quote_ident(text_cols[0]), _quote_ident(num_cols[1])
+            candidates.append({
+                "id": "qs-alt-metric",
+                "category": "Karşılaştırma",
+                "icon": "🔍",
+                "label": f"{text_cols[0]} bazlı {num_cols[1]} analizi",
+                "description": f"{text_cols[0]} kategorilerine göre {num_cols[1]} karşılaştırması",
+                "color": "rose",
+                "sql": (
+                    f"SELECT {tc}, ROUND(SUM({nc2}), 2) AS Toplam, ROUND(AVG({nc2}), 2) AS Ortalama "
+                    f"FROM {qt} WHERE {tc} IS NOT NULL GROUP BY {tc} ORDER BY Toplam DESC LIMIT 10"
+                ),
+            })
+
+    validated: list[dict] = []
+    seen_sql: set[str] = set()
+    for item in candidates:
+        sql = item.get("sql", "").strip()
+        if sql in seen_sql:
+            continue
+        if _validate_quick_suggestion_sql(db_path, sql):
+            seen_sql.add(sql)
+            validated.append(item)
+        if len(validated) >= 5:
+            break
+
+    return validated
+
+
+def _generate_quick_suggestions(db_path: Path, schema: list[dict]) -> list[dict]:
+    """
+    Veritabanı şemasına özel, kategorize edilmiş hızlı sorgu kartları ve doğrulanmış SQL üretir.
+    Gemini erişilebilirse şemaya özel akıllı sorular üretir; başarısız/eksik kalırsa deterministik
+    şema analizöründen gelen doğrulanmış sorgularla tamamlar.
+    """
+    if not schema or not db_path.exists():
+        return []
+
+    validated: list[dict] = []
+    seen_sql: set[str] = set()
+
+    if GEMINI_OK and _GEMINI_API_KEY:
+        try:
+            client = _get_gemini_client()
+            schema_text = _schema_to_text(schema)
+            prompt = (
+                "Sen bir iş zekası (BI) ve SQLite uzmanısın. Aşağıdaki veritabanı şeması için "
+                "farklı analiz kategorilerinde 5 adet hızlı sorgu kartı ve her biri için çalışır SQLite SELECT sorgusu üret.\n\n"
+                f"Şema:\n{schema_text}\n\n"
+                "Kurallar:\n"
+                "- Sadece geçerli bir JSON dizisi (array) döndür, markdown veya açıklama yazma.\n"
+                "- Her eleman şu alanlara sahip olmalı: "
+                "\"id\" (kısa slug), \"category\" (ör: \"Genel Özet\", \"Trend & Dağılım\", \"Detaylı Analiz\", \"Performans\", \"Kritik Durum\"), "
+                "\"icon\" (tek emoji), \"label\" (Türkçe kısa soru başlığı, max 45 karakter), "
+                "\"description\" (Türkçe kısa açıklama, max 75 karakter), "
+                "\"color\" (sırayla: blue, emerald, violet, amber, rose), "
+                "\"sql\" (yalnızca SELECT ile başlayan geçerli SQLite sorgusu, LIMIT ekle).\n"
+                "- Tablo ve sütun adlarını şemadaki birebir adlarıyla (gerekirse çift tırnak içinde) kullan."
+            )
+            resp = _generate_content_with_fallback(client, prompt, _build_gen_config())
+            raw = (getattr(resp, "text", None) or "").strip()
+            raw = re.sub(r"^```(?:json)?\s*", "", raw, flags=re.IGNORECASE)
+            raw = re.sub(r"\s*```$", "", raw).strip()
+            parsed = json.loads(raw)
+            if isinstance(parsed, list):
+                for idx, item in enumerate(parsed):
+                    if not isinstance(item, dict):
+                        continue
+                    sql = str(item.get("sql") or "").strip()
+                    label = str(item.get("label") or "").strip()
+                    if not sql or not label or sql in seen_sql:
+                        continue
+                    if not _validate_quick_suggestion_sql(db_path, sql):
+                        continue
+                    color = str(item.get("color") or _QUICK_COLORS[idx % len(_QUICK_COLORS)]).lower()
+                    if color not in _QUICK_COLORS:
+                        color = _QUICK_COLORS[idx % len(_QUICK_COLORS)]
+                    seen_sql.add(sql)
+                    validated.append({
+                        "id": str(item.get("id") or f"qs-{idx + 1}"),
+                        "category": str(item.get("category") or "Genel Özet"),
+                        "icon": str(item.get("icon") or "📊"),
+                        "label": label,
+                        "description": str(item.get("description") or label),
+                        "color": color,
+                        "sql": sql,
+                    })
+                    if len(validated) >= 5:
+                        break
+        except Exception:
+            pass
+
+    if len(validated) < 5:
+        fallback_items = _build_deterministic_quick_suggestions(db_path, schema)
+        for item in fallback_items:
+            if item["sql"] in seen_sql:
+                continue
+            seen_sql.add(item["sql"])
+            validated.append(item)
+            if len(validated) >= 5:
+                break
+
+    return validated
+
+
 # ── SQL / Excel / CSV → SQLite dönüştürücü ────────────────────────────────
 
 def _replace_outside_single_quotes(sql: str, replacer) -> str:
@@ -855,16 +1286,21 @@ async def logout(authorization: Optional[str] = Header(default=None)):
 
 @app.get("/api/auth/me")
 async def me(user: dict = Depends(_require_user)):
-    # Şemayı da ekleyerek taze veri döndür
+    # Şemayı ve hızlı sorguları ekleyerek taze veri döndür
     data         = load_auth()
     fresh_user   = data["users"].get(user["id"], user)
     databases    = fresh_user.get("databases", [])
-    # Her DB'ye şema bilgisi ekle
     enriched_dbs = []
+    auth_dirty   = False
     for db in databases:
         db_path = DATA_DIR / user["id"] / db["saved_as"]
         schema  = _read_schema(db_path)
+        if db_path.exists() and not db.get("quick_suggestions") and schema:
+            db["quick_suggestions"] = _build_deterministic_quick_suggestions(db_path, schema)
+            auth_dirty = True
         enriched_dbs.append({**db, "schema": schema, "exists": db_path.exists()})
+    if auth_dirty:
+        save_auth(data)
     return {
         "user": {"id": user["id"], "email": user["email"], "company": user["company"]},
         "databases": enriched_dbs,
@@ -926,16 +1362,20 @@ async def upload_db(
     # KOBİ alanı uygunluk kontrolü
     is_sme_domain, domain_warning = _check_sme_domain(schema)
 
+    # Şemaya özel kategorize hızlı sorguları ve doğrulanmış SQL'lerini üret
+    quick_suggestions = _generate_quick_suggestions(dest_path, schema)
+
     # Sadece tablo adlarını kaydet (tam şema /api/auth/me veya /api/db/list ile gelir)
     table_names = [t["table"] for t in schema]
 
     db_record = {
-        "id":          db_id,
-        "filename":    original_filename,
-        "saved_as":    save_name,
-        "label":       (label.strip() if label else original_filename),
-        "uploaded_at": _now_iso(),
-        "tables":      table_names,
+        "id":                db_id,
+        "filename":          original_filename,
+        "saved_as":          save_name,
+        "label":             (label.strip() if label else original_filename),
+        "uploaded_at":       _now_iso(),
+        "tables":            table_names,
+        "quick_suggestions": quick_suggestions,
     }
 
     data = load_auth()
@@ -957,11 +1397,18 @@ async def list_dbs(user: dict = Depends(_require_user)):
     fresh_user = data["users"].get(user["id"], {})
     databases  = fresh_user.get("databases", [])
 
-    enriched = []
+    enriched   = []
+    auth_dirty = False
     for db in databases:
         db_path = DATA_DIR / user["id"] / db["saved_as"]
         schema  = _read_schema(db_path)
+        if db_path.exists() and not db.get("quick_suggestions") and schema:
+            db["quick_suggestions"] = _build_deterministic_quick_suggestions(db_path, schema)
+            auth_dirty = True
         enriched.append({**db, "schema": schema, "exists": db_path.exists()})
+
+    if auth_dirty:
+        save_auth(data)
 
     return {"databases": enriched}
 
@@ -1381,8 +1828,9 @@ async def run_query(body: dict, user: dict = Depends(_require_user)):
         "natural_summary": "..."
       }
     """
-    natural_query = (body.get("query") or "").strip()
-    db_id         = (body.get("db_id") or "").strip()
+    natural_query       = (body.get("query") or "").strip()
+    db_id               = (body.get("db_id") or "").strip()
+    quick_suggestion_id = (body.get("quick_suggestion_id") or "").strip()
 
     if not natural_query:
         raise HTTPException(status_code=400, detail="'query' alanı zorunludur.")
@@ -1408,8 +1856,22 @@ async def run_query(body: dict, user: dict = Depends(_require_user)):
     retries    = 0
     used_fast_path = False
 
-    # ── Fast-Path: Arayüzdeki 5 hazır hızlı sorgu için doğrudan yerel SQL ──
-    if _normalize_turkish_query(natural_query) in _FAST_PATH_QUERIES:
+    # ── Fast-Path 1: Veritabanı meta verisindeki önceden doğrulanmış hızlı sorgu ──
+    if quick_suggestion_id:
+        matched_qs = next(
+            (s for s in db_record.get("quick_suggestions", []) if s.get("id") == quick_suggestion_id),
+            None,
+        )
+        if matched_qs and matched_qs.get("sql") and _is_safe_sql(matched_qs["sql"]):
+            try:
+                columns, rows = _run_sql(db_path, matched_qs["sql"])
+                sql = matched_qs["sql"]
+                used_fast_path = True
+            except sqlite3.Error:
+                pass  # Beklenmeyen şema uyuşmazlığında normal Text-to-SQL akışına düş
+
+    # ── Fast-Path 2: Bilinen KOBİ şeması için yerleşik hızlı sorgular ──
+    if not used_fast_path and _normalize_turkish_query(natural_query) in _FAST_PATH_QUERIES:
         fast_sql = _match_local_fallback_sql(natural_query, schema)
         if fast_sql and _is_safe_sql(fast_sql):
             try:

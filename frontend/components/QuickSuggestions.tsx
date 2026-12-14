@@ -4,6 +4,7 @@
 import React from "react";
 import clsx from "clsx";
 import { QUICK_SUGGESTIONS } from "@/lib/mockData";
+import type { ApiQuickSuggestion } from "@/lib/api";
 
 const colorMap = {
   blue:    { pill: "bg-blue-50 text-blue-600",    ring: "hover:ring-blue-300",    badge: "bg-blue-100 text-blue-700"   },
@@ -15,23 +16,27 @@ const colorMap = {
 
 interface QuickSuggestionsProps {
   onSelect: (id: string, label: string) => void;
+  suggestions?: ApiQuickSuggestion[];
   activeId?: string | null;
   disabled?: boolean;
 }
 
 export default function QuickSuggestions({
   onSelect,
+  suggestions,
   activeId,
   disabled,
 }: QuickSuggestionsProps) {
+  const items = suggestions && suggestions.length > 0 ? suggestions : QUICK_SUGGESTIONS;
+
   return (
     <div>
       <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
         ⚡ Hızlı Sorgular
       </p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {QUICK_SUGGESTIONS.map((s) => {
-          const c = colorMap[s.color];
+        {items.map((s) => {
+          const c = colorMap[s.color as keyof typeof colorMap] ?? colorMap.blue;
           const isActive = activeId === s.id;
 
           return (

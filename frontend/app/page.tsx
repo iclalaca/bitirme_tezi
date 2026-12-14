@@ -359,7 +359,7 @@ export default function HomePage() {
     ? getDatabaseById(activeDatabaseId, userDatabases)
     : null;
 
-  const handleDatabaseChange = useCallback(
+  const selectDatabaseOnly = useCallback(
     (dbId: string | null) => {
       setActiveDatabaseId(dbId);
       if (user) {
@@ -388,6 +388,24 @@ export default function HomePage() {
   useEffect(() => {
     activeHistoryIdRef.current = activeHistoryId;
   }, [activeHistoryId]);
+
+  const resetToHome = useCallback(() => {
+    setIsLoading(false);
+    setResult(null);
+    setLastQuery("");
+    setActiveId(null);
+    setActiveHistoryId(null);
+    activeHistoryIdRef.current = null;
+    setQuery("");
+  }, []);
+
+  const handleDatabaseChange = useCallback(
+    (dbId: string | null) => {
+      selectDatabaseOnly(dbId);
+      resetToHome();
+    },
+    [selectDatabaseOnly, resetToHome]
+  );
 
   // Kullanıcı değişince geçmişi backend'den yükle ve localStorage'daki tam verilerle birleştir
   useEffect(() => {
@@ -477,7 +495,7 @@ export default function HomePage() {
   );
 
   const runQuery = useCallback(
-    async (mockId: string, displayQuery: string) => {
+    async (mockId: string, displayQuery: string, quickSuggestionId?: string) => {
       if (!activeDatabaseId) return;
       setIsLoading(true);
       setResult(null);
@@ -486,7 +504,7 @@ export default function HomePage() {
       setActiveHistoryId(null);
 
       try {
-        const apiResp = await apiQuery(displayQuery, activeDatabaseId);
+        const apiResp = await apiQuery(displayQuery, activeDatabaseId, quickSuggestionId);
         const response = buildResponseFromApi(mockId, displayQuery, apiResp);
 
         setResult(response);
@@ -520,13 +538,13 @@ export default function HomePage() {
 
   const handleSubmit = () => {
     if (!query.trim() || isLoading) return;
-    // Gerçek API — sorgular artık keyword bazlı mock'a gitmez
+    // Gerçek API — manuel serbest metin sorgularda Text-to-SQL + Self-Healing akışı çalışır
     runQuery("user-query", query);
   };
 
   const handleSuggestionSelect = (id: string, label: string) => {
     setQuery(label);
-    runQuery(id, label);
+    runQuery(id, label, id);
   };
 
   const handleHistorySelect = (entry: HistoryEntry) => {
@@ -539,7 +557,7 @@ export default function HomePage() {
     // Geçmişteki DB, kullanıcı listesinde var mı kontrol et
     const hasEntryDb = userDatabases.some((db) => db.id === entry.databaseId);
     if (hasEntryDb) {
-      handleDatabaseChange(entry.databaseId);
+      selectDatabaseOnly(entry.databaseId);
     }
     setIsLoading(false);
     setHistoryOpen(false);
@@ -662,6 +680,7 @@ export default function HomePage() {
         activeDatabaseId={activeDatabaseId}
         onDatabaseChange={handleDatabaseChange}
         onDatabaseDeleted={handleDatabaseDeleted}
+        onResetToHome={resetToHome}
         uploadOpen={uploadModalOpen}
         onUploadOpenChange={setUploadModalOpen}
       />
@@ -719,6 +738,7 @@ export default function HomePage() {
                 <section className="no-print">
                   <QuickSuggestions
                     onSelect={handleSuggestionSelect}
+                    suggestions={activeDatabase.quickSuggestions}
                     activeId={activeId}
                     disabled={isLoading}
                   />

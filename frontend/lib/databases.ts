@@ -1,12 +1,15 @@
 // Sisteme yüklü / seçilebilir SQLite kaynakları.
 // FastMCP backend bağlandığında bu liste API'den gelecek.
 
+import type { ApiQuickSuggestion } from "./api";
+
 export interface DatabaseSource {
   id: string;
   filename: string;
   label: string;
   description: string;
   tables: string[];
+  quickSuggestions?: ApiQuickSuggestion[];
 }
 
 /** Fallback: gösterim için kullanılan sabit liste (artık demo/mock amaçlı) */
@@ -43,6 +46,7 @@ export function apiDbToSource(apiDb: {
   filename: string;
   label: string;
   uploaded_at: string;
+  quick_suggestions?: ApiQuickSuggestion[];
 }): DatabaseSource {
   return {
     id: apiDb.id,
@@ -50,5 +54,6 @@ export function apiDbToSource(apiDb: {
     label: apiDb.label || apiDb.filename.replace(".db", ""),
     description: `Yüklendi: ${new Date(apiDb.uploaded_at).toLocaleDateString("tr-TR")}`,
     tables: [],
+    quickSuggestions: apiDb.quick_suggestions ?? [],
   };
 }

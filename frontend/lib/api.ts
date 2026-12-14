@@ -19,6 +19,16 @@ export interface ApiUser {
   company: string;
 }
 
+export interface ApiQuickSuggestion {
+  id: string;
+  category: string;
+  icon: string;
+  label: string;
+  description: string;
+  color: "blue" | "amber" | "emerald" | "violet" | "rose";
+  sql?: string;
+}
+
 export interface ApiDatabase {
   id: string;
   filename: string;
@@ -27,6 +37,7 @@ export interface ApiDatabase {
   exists?: boolean;
   is_sme_domain?: boolean;
   domain_warning?: string | null;
+  quick_suggestions?: ApiQuickSuggestion[];
 }
 
 export interface AuthResponse {
@@ -157,11 +168,16 @@ export interface ApiQueryResponse {
 
 export async function apiQuery(
   query: string,
-  db_id: string
+  db_id: string,
+  quick_suggestion_id?: string
 ): Promise<ApiQueryResponse> {
   return apiFetch<ApiQueryResponse>("/api/query", {
     method: "POST",
-    body: JSON.stringify({ query, db_id }),
+    body: JSON.stringify({
+      query,
+      db_id,
+      ...(quick_suggestion_id ? { quick_suggestion_id } : {}),
+    }),
   });
 }
 
