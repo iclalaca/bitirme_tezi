@@ -45,9 +45,16 @@ export interface AuthResponse {
   user: ApiUser;
 }
 
+export interface ApiDeletedDatabase {
+  id?: string | null;
+  filename?: string | null;
+  deleted_at?: string;
+}
+
 export interface MeResponse {
   user: ApiUser;
   databases: ApiDatabase[];
+  deleted_databases?: ApiDeletedDatabase[];
 }
 
 // ── Token yönetimi ────────────────────────────────────────────────
@@ -130,11 +137,15 @@ export async function apiMe(): Promise<MeResponse> {
 
 export async function apiUploadDb(
   file: File,
-  label: string
+  label: string,
+  options?: { autoRestore?: boolean }
 ): Promise<ApiDatabase> {
   const form = new FormData();
   form.append("file", file);
   form.append("label", label || file.name.replace(".db", ""));
+  if (options?.autoRestore) {
+    form.append("auto_restore", "true");
+  }
   return apiFetch<ApiDatabase>("/api/db/upload", {
     method: "POST",
     body: form,

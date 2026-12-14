@@ -330,7 +330,7 @@ def _quote_ident(name: str) -> str:
 
 
 def _validate_quick_suggestion_sql(db_path: Path, sql: str) -> bool:
-    """Üretilen hızlı sorgu SQL'inin salt-okunur ve SQLite üzerinde çalışabilir olduğunu doğrular."""
+    """Üretilen hızlı sorgu SQL'inin salt-okunur, çalışabilir ve en az 1 anlamlı satır döndürdüğünü doğrular."""
     cleaned = (sql or "").strip()
     if not cleaned:
         return False
@@ -340,10 +340,39 @@ def _validate_quick_suggestion_sql(db_path: Path, sql: str) -> bool:
     if not _is_safe_sql(cleaned):
         return False
     try:
-        _run_sql(db_path, cleaned)
+        _, rows = _run_sql(db_path, cleaned)
+        if not rows:
+            return False
+        if len(rows) == 1 and all(v is None for v in rows[0]):
+            return False
         return True
     except sqlite3.Error:
         return False
+
+
+def _get_table_row_count(db_path: Path, table_name: str) -> int:
+    """Tablodaki satır sayısını döndürür; hata durumunda 0 döner."""
+    try:
+        _, rows = _run_sql(db_path, f"SELECT COUNT(*) FROM {_quote_ident(table_name)}")
+        return int(rows[0][0] or 0) if rows else 0
+    except (sqlite3.Error, ValueError, TypeError):
+        return 0
+
+
+def _get_numeric_stats(db_path: Path, table_name: str, col_name: str) -> Optional[tuple[float, float, float]]:
+    """Sayısal sütun için (min, max, avg) değerlerini döndürür."""
+    qt = _quote_ident(table_name)
+    qc = _quote_ident(col_name)
+    try:
+        _, rows = _run_sql(
+            db_path,
+            f"SELECT MIN({qc}), MAX({qc}), AVG({qc}) FROM {qt} WHERE {qc} IS NOT NULL",
+        )
+        if rows and rows[0][0] is not None and rows[0][1] is not None:
+            return float(rows[0][0]), float(rows[0][1]), float(rows[0][2])
+    except (sqlite3.Error, ValueError, TypeError):
+        pass
+    return None
 
 
 def _classify_table_columns(db_path: Path, table_info: dict) -> dict:
@@ -497,10 +526,25 @@ def _build_deterministic_quick_suggestions(db_path: Path, schema: list[dict]) ->
                     "ORDER BY IptalOraniYuzde DESC, IptalSayisi DESC LIMIT 10"
                 ),
             },
+            {
+                "id": "qs-low-stock-adaptive",
+                "category": "Kritik Durum",
+                "icon": "⚠️",
+                "label": "En düşük stoklu 10 ürün",
+                "description": "Stok miktarı en düşük ürünlerin mevcut durum listesi",
+                "color": "amber",
+                "sql": (
+                    "SELECT UrunAdi, StokMiktari, Marka, BirimFiyat "
+                    "FROM Urunler "
+                    "ORDER BY StokMiktari ASC LIMIT 10"
+                ),
+            },
         ])
-    else:
-        # Genel amaçlı şema analizi (CSV, Excel, özel .sql/.db)
-        classified = [_classify_table_columns(db_path, t) for t in schema]
+
+    # Genel amaçlı şema analizi (CSV, Excel, özel .sql/.db ve KOBİ fallback)
+    non_empty_tables = [t for t in schema if _get_table_row_count(db_path, t.get("table", "")) > 0]
+    if non_empty_tables:
+        classified = [_classify_table_columns(db_path, t) for t in non_empty_tables]
         # En zengin tabloyu ana tablo seç
         classified.sort(
             key=lambda c: (len(c["num_cols"]) * 3 + len(c["text_cols"]) * 2 + len(c["date_cols"]) * 2),
@@ -660,6 +704,38 @@ def _build_deterministic_quick_suggestions(db_path: Path, schema: list[dict]) ->
                 ),
             })
 
+        # 6. Gerçek değer aralığına (MIN/MAX/AVG) göre adaptif eşik ve güvenli fallback sorgular
+        if num_cols:
+            stats = _get_numeric_stats(db_path, primary["table"], num_cols[0])
+            if stats is not None:
+                min_v, max_v, avg_v = stats
+                nc = _quote_ident(num_cols[0])
+                select_cols = [_quote_ident(c) for c in (text_cols[:2] + num_cols[:2])][:4] or ["*"]
+                if min_v < max_v:
+                    candidates.append({
+                        "id": "qs-below-avg",
+                        "category": "Kritik Durum",
+                        "icon": "📉",
+                        "label": f"Ortalama altı {num_cols[0]} kayıtları",
+                        "description": f"Mevcut aralığa ({round(min_v, 2)} - {round(max_v, 2)}) göre ortalamanın ({round(avg_v, 2)}) altındaki kayıtlar",
+                        "color": "amber",
+                        "sql": (
+                            f"SELECT {', '.join(select_cols)} FROM {qt} "
+                            f"WHERE {nc} IS NOT NULL AND {nc} <= {round(avg_v, 4)} "
+                            f"ORDER BY {nc} ASC LIMIT 10"
+                        ),
+                    })
+
+        candidates.append({
+            "id": "qs-sample-rows",
+            "category": "Genel Özet",
+            "icon": "📋",
+            "label": f"{primary['table']} örnek kayıtları",
+            "description": f"{primary['table']} tablosundan ilk 20 satır",
+            "color": "blue",
+            "sql": f"SELECT * FROM {qt} LIMIT 20",
+        })
+
     validated: list[dict] = []
     seen_sql: set[str] = set()
     for item in candidates:
@@ -703,7 +779,9 @@ def _generate_quick_suggestions(db_path: Path, schema: list[dict]) -> list[dict]
                 "\"description\" (Türkçe kısa açıklama, max 75 karakter), "
                 "\"color\" (sırayla: blue, emerald, violet, amber, rose), "
                 "\"sql\" (yalnızca SELECT ile başlayan geçerli SQLite sorgusu, LIMIT ekle).\n"
-                "- Tablo ve sütun adlarını şemadaki birebir adlarıyla (gerekirse çift tırnak içinde) kullan."
+                "- Tablo ve sütun adlarını şemadaki birebir adlarıyla (gerekirse çift tırnak içinde) kullan.\n"
+                "- Sorgular mutlaka veritabanındaki mevcut verilerden en az 1 satır sonuç döndürmelidir; "
+                "rastgele tarih aralığı veya veri aralığı dışında kalan sabit eşik değerler (WHERE ... < ... gibi) kullanma."
             )
             resp = _generate_content_with_fallback(client, prompt, _build_gen_config())
             raw = (getattr(resp, "text", None) or "").strip()
@@ -1071,9 +1149,8 @@ def _convert_to_sqlite(src: Path, dest: Path) -> list[dict]:
 # ── KOBİ Domain Uygunluk Kontrolü ──────────────────────────────────────────
 
 _SME_WARNING_MSG = (
-    "Uyarı: Yüklediğiniz veri seti KOBİ / ticari işletme süreçleriyle ilgili görünmüyor. "
-    "Daha sağlıklı iş zekası analizleri için satış, müşteri, ürün veya stok verileri içeren "
-    "KOBİ odaklı bir veri seti yüklemeniz önerilir."
+    "Bu veri seti KOBİ / ticari işletme süreçleriyle ilgili görünmediği için sisteme yüklenmedi. "
+    "Lütfen satış, müşteri, ürün veya stok verileri içeren KOBİ odaklı bir veri seti yükleyin."
 )
 
 _TR_TRANS = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
@@ -1304,6 +1381,7 @@ async def me(user: dict = Depends(_require_user)):
     return {
         "user": {"id": user["id"], "email": user["email"], "company": user["company"]},
         "databases": enriched_dbs,
+        "deleted_databases": fresh_user.get("deleted_databases", []),
     }
 
 
@@ -1315,9 +1393,11 @@ _ALLOWED_EXTS = {".db", ".sqlite", ".sql", ".xlsx", ".xls", ".csv"}
 
 
 @app.post("/api/db/upload")
+@app.post("/databases/upload")
 async def upload_db(
     file: UploadFile = File(...),
     label: Optional[str] = Form(default=None),
+    auto_restore: bool = Form(default=False),
     authorization: Optional[str] = Header(default=None),
 ):
     # Auth
@@ -1334,6 +1414,18 @@ async def upload_db(
             status_code=400,
             detail=f"Desteklenmeyen dosya türü. İzin verilenler: {', '.join(sorted(_ALLOWED_EXTS))}"
         )
+
+    if auto_restore:
+        auth_check = load_auth()
+        deleted_list = auth_check.get("users", {}).get(user["id"], {}).get("deleted_databases", [])
+        if any(
+            (d.get("filename") or "").strip().lower() == original_filename.lower()
+            for d in deleted_list
+        ):
+            raise HTTPException(
+                status_code=410,
+                detail="Bu veritabanı kalıcı olarak silindiği için otomatik geri yüklenmedi.",
+            )
 
     db_id      = secrets.token_urlsafe(16)
     save_name  = f"db_{db_id}.db"
@@ -1359,8 +1451,15 @@ async def upload_db(
         if tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
 
-    # KOBİ alanı uygunluk kontrolü
+    # KOBİ alanı uygunluk kontrolü — uygun değilse kaydetmeden ve hızlı sorgu üretmeden reddet
     is_sme_domain, domain_warning = _check_sme_domain(schema)
+    if not is_sme_domain:
+        _close_sqlite_connections_for_path(dest_path)
+        dest_path.unlink(missing_ok=True)
+        raise HTTPException(
+            status_code=400,
+            detail=domain_warning or _SME_WARNING_MSG,
+        )
 
     # Şemaya özel kategorize hızlı sorguları ve doğrulanmış SQL'lerini üret
     quick_suggestions = _generate_quick_suggestions(dest_path, schema)
@@ -1379,7 +1478,13 @@ async def upload_db(
     }
 
     data = load_auth()
-    data["users"][user["id"]]["databases"].append(db_record)
+    user_entry = data["users"][user["id"]]
+    if not auto_restore and user_entry.get("deleted_databases"):
+        user_entry["deleted_databases"] = [
+            d for d in user_entry["deleted_databases"]
+            if (d.get("filename") or "").strip().lower() != original_filename.lower()
+        ]
+    user_entry["databases"].append(db_record)
     save_auth(data)
 
     return {
@@ -1495,6 +1600,23 @@ def _delete_user_database(
                         pass
 
         user_data["databases"] = remaining_records
+        deleted_list = user_data.setdefault("deleted_databases", [])
+        existing_del_keys = {
+            (d.get("id") or "", (d.get("filename") or "").strip().lower())
+            for d in deleted_list
+        }
+        now_iso = _now_iso()
+        for did in deleted_ids or {None}:
+            for dfname in deleted_filenames or {None}:
+                key = (did or "", (dfname or "").strip().lower())
+                if key != ("", "") and key not in existing_del_keys:
+                    deleted_list.append({
+                        "id": did,
+                        "filename": dfname,
+                        "deleted_at": now_iso,
+                    })
+                    existing_del_keys.add(key)
+
         data["users"][user_id] = user_data
         save_auth(data)
 

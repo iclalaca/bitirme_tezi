@@ -16,7 +16,7 @@ import {
 import clsx from "clsx";
 import { apiUploadDb, ApiDatabase } from "@/lib/api";
 import { useAuth } from "@/lib/authContext";
-import { saveDbBackup } from "@/lib/dbBackupStore";
+import { saveDbBackup, unmarkDbDeleted } from "@/lib/dbBackupStore";
 
 interface DatabaseUploadModalProps {
   isOpen: boolean;
@@ -94,7 +94,15 @@ export default function DatabaseUploadModal({
     setDomainWarning(null);
     try {
       const db = await apiUploadDb(file, label || stripExt(file.name));
+      if (db.is_sme_domain === false) {
+        setDomainWarning(
+          db.domain_warning ||
+            "Bu veri seti KOBİ / ticari işletme süreçleriyle ilgili görünmediği için sisteme yüklenmedi. Lütfen satış, müşteri, ürün veya stok verileri içeren KOBİ odaklı bir veri seti yükleyin."
+        );
+        return;
+      }
       if (user?.id) {
+        unmarkDbDeleted(user.id, db.filename);
         await saveDbBackup({
           userId: user.id,
           dbId: db.id,
@@ -107,14 +115,7 @@ export default function DatabaseUploadModal({
       }
       setSuccess(true);
       onUploaded(db);
-      if (db.is_sme_domain === false) {
-        setDomainWarning(
-          db.domain_warning ||
-            "Uyarı: Yüklediğiniz veri seti KOBİ / ticari işletme süreçleriyle ilgili görünmüyor. Daha sağlıklı iş zekası analizleri için satış, müşteri, ürün veya stok verileri içeren KOBİ odaklı bir veri seti yüklemeniz önerilir."
-        );
-      } else {
-        setTimeout(() => { handleClose(); }, 1200);
-      }
+      setTimeout(() => { handleClose(); }, 1200);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Yükleme hatası.");
     } finally {

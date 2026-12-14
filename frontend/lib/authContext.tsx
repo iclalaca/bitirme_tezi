@@ -16,6 +16,7 @@ import React, {
 import {
   ApiUser,
   ApiDatabase,
+  ApiDeletedDatabase,
   apiMe,
   apiLogin,
   apiRegister,
@@ -26,7 +27,13 @@ import {
   clearToken,
   getToken,
 } from "./api";
-import { getDbBackupsForUser, updateDbBackupId } from "./dbBackupStore";
+import {
+  getDbBackupsForUser,
+  updateDbBackupId,
+  deleteDbBackup,
+  isDbDeleted,
+  syncDeletedDbsFromServer,
+} from "./dbBackupStore";
 
 // ── Tipler ────────────────────────────────────────────────────────
 
@@ -52,14 +59,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [databases, setDatabases] = useState<ApiDatabase[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const restoringKeysRef = useRef<Set<string>>(new Set());
+  const deletedIdsRef = useRef<Set<string>>(new Set());
 
   const restoreMissingDatabases = useCallback(
-    async (userId: string, serverDatabases: ApiDatabase[]) => {
+    async (
+      userId: string,
+      serverDatabases: ApiDatabase[],
+      serverDeletedDatabases?: ApiDeletedDatabase[]
+    ) => {
+      await syncDeletedDbsFromServer(userId, serverDeletedDatabases ?? []);
+
       const backups = await getDbBackupsForUser(userId);
       if (backups.length === 0) return;
 
       for (const backup of backups) {
         if (restoringKeysRef.current.has(backup.key)) continue;
+
+        if (
+          deletedIdsRef.current.has(backup.dbId) ||
+          isDbDeleted(userId, backup.dbId, backup.filename)
+        ) {
+          await deleteDbBackup(userId, backup.dbId, backup.filename);
+          continue;
+        }
 
         const intact = serverDatabases.find(
           (d) =>
@@ -80,7 +102,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const file = new File([backup.blob], backup.filename, {
             type: backup.mimeType || "application/octet-stream",
           });
-          const restored = await apiUploadDb(file, backup.label);
+          const restored = await apiUploadDb(file, backup.label, {
+            autoRestore: true,
+          });
+
+          // Geri yükleme sürerken kullanıcı tarafından silindiyse hemen iptal et
+          if (
+            deletedIdsRef.current.has(backup.dbId) ||
+            isDbDeleted(userId, backup.dbId, backup.filename)
+          ) {
+            await apiDeleteDb(restored.filename, restored.id).catch(() => {});
+            await deleteDbBackup(userId, backup.dbId, backup.filename);
+            continue;
+          }
+
           await updateDbBackupId(userId, backup.filename, restored.id);
 
           setDatabases((prev) => {
@@ -91,7 +126,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             return [...filtered, restored];
           });
         } catch {
-          // Sessiz kurtarma başarısız olursa uygulamayı kilitleme
+          // Sunucu kalıcı silme/alan reddi döndürdüyse yedeği temizle
+          await deleteDbBackup(userId, backup.dbId, backup.filename);
         } finally {
           restoringKeysRef.current.delete(backup.key);
         }
@@ -108,10 +144,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     apiMe()
-      .then(({ user, databases }) => {
+      .then(({ user, databases, deleted_databases }) => {
         setUser(user);
         setDatabases(databases);
-        void restoreMissingDatabases(user.id, databases);
+        void restoreMissingDatabases(user.id, databases, deleted_databases);
       })
       .catch(() => {
         // Token süresi dolmuş/geçersiz — temizle
@@ -128,7 +164,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // DB listesini de al
       const me = await apiMe();
       setDatabases(me.databases);
-      void restoreMissingDatabases(user.id, me.databases);
+      void restoreMissingDatabases(user.id, me.databases, me.deleted_databases);
     },
     [restoreMissingDatabases]
   );
@@ -148,21 +184,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearToken();
     setUser(null);
     setDatabases([]);
+    deletedIdsRef.current.clear();
   }, []);
 
   const refreshDatabases = useCallback(async () => {
     const me = await apiMe();
     setDatabases(me.databases);
-    void restoreMissingDatabases(me.user.id, me.databases);
+    void restoreMissingDatabases(me.user.id, me.databases, me.deleted_databases);
   }, [restoreMissingDatabases]);
 
   const addDatabase = useCallback((db: ApiDatabase) => {
+    deletedIdsRef.current.delete(db.id);
     setDatabases((prev) =>
       prev.some((d) => d.id === db.id) ? prev : [...prev, db]
     );
   }, []);
 
   const removeDatabase = useCallback((dbId: string) => {
+    deletedIdsRef.current.add(dbId);
     setDatabases((prev) => prev.filter((d) => d.id !== dbId));
   }, []);
 

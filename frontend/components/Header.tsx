@@ -8,7 +8,7 @@ import DatabaseUploadModal from "./DatabaseUploadModal";
 import { DatabaseSource } from "@/lib/databases";
 import { useAuth } from "@/lib/authContext";
 import { ApiDatabase, apiDeleteDb } from "@/lib/api";
-import { deleteDbBackup } from "@/lib/dbBackupStore";
+import { markDbDeleted } from "@/lib/dbBackupStore";
 import clsx from "clsx";
 
 interface HeaderProps {
@@ -163,7 +163,7 @@ export default function Header({
       await apiDeleteDb(db.filename, db.id);
 
       if (user?.id) {
-        await deleteDbBackup(user.id, db.id, db.filename);
+        await markDbDeleted(user.id, db.id, db.filename);
       }
 
       removeDatabase(db.id);
