@@ -173,12 +173,24 @@ app.add_middleware(
 @app.on_event("startup")
 async def startup():
     if os.environ.get("VERCEL"):
-        bundled_data = _BACKEND_DIR / "user_data"
         bundled_auth = _BACKEND_DIR / "auth.json"
-        if not DATA_DIR.exists() and bundled_data.exists():
-            shutil.copytree(bundled_data, DATA_DIR)
         if not AUTH_FILE.exists() and bundled_auth.exists():
-            shutil.copy2(bundled_auth, AUTH_FILE)
+            try:
+                auth_data = json.loads(bundled_auth.read_text(encoding="utf-8"))
+                users = auth_data.get("users", {})
+                for uid, u in users.items():
+                    u["databases"] = []
+                    u.pop("deleted_databases", None)
+                AUTH_FILE.write_text(
+                    json.dumps(
+                        {"users": users, "sessions": {}},
+                        ensure_ascii=False,
+                        indent=2,
+                    ),
+                    encoding="utf-8",
+                )
+            except Exception:
+                pass
 
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     if not AUTH_FILE.exists():

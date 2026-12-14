@@ -353,7 +353,7 @@ export default function HomePage() {
     setActiveDatabaseId(valid);
   // apiDatabases değişince de yeniden kontrol et
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, apiDatabases.length]);
+  }, [user, apiDatabases]);
 
   const activeDatabase = activeDatabaseId
     ? getDatabaseById(activeDatabaseId, userDatabases)

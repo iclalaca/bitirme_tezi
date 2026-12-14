@@ -39,9 +39,16 @@ export default function DatabaseUploadModal({
   const [success, setSuccess] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const reset = () => {
+  const clearSelectedFile = () => {
     setFile(null);
     setLabel("");
+    if (fileRef.current) {
+      fileRef.current.value = "";
+    }
+  };
+
+  const reset = () => {
+    clearSelectedFile();
     setError(null);
     setDomainWarning(null);
     setSuccess(false);
@@ -70,6 +77,7 @@ export default function DatabaseUploadModal({
     const err = validateFile(f);
     if (err) { setError(err); return; }
     setError(null);
+    setDomainWarning(null);
     setFile(f);
     if (!label) setLabel(stripExt(f.name));
   };
@@ -95,6 +103,7 @@ export default function DatabaseUploadModal({
     try {
       const db = await apiUploadDb(file, label || stripExt(file.name));
       if (db.is_sme_domain === false) {
+        clearSelectedFile();
         setDomainWarning(
           db.domain_warning ||
             "Bu veri seti KOBİ / ticari işletme süreçleriyle ilgili görünmediği için sisteme yüklenmedi. Lütfen satış, müşteri, ürün veya stok verileri içeren KOBİ odaklı bir veri seti yükleyin."
@@ -117,7 +126,13 @@ export default function DatabaseUploadModal({
       onUploaded(db);
       setTimeout(() => { handleClose(); }, 1200);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Yükleme hatası.");
+      const msg = err instanceof Error ? err.message : "Yükleme hatası.";
+      if (/kobi̇|kobi|ticari işletme/i.test(msg)) {
+        clearSelectedFile();
+        setDomainWarning(msg);
+      } else {
+        setError(msg);
+      }
     } finally {
       setIsUploading(false);
     }
@@ -237,23 +252,34 @@ export default function DatabaseUploadModal({
 
             {/* KOBİ Alanı Uygunluk Uyarısı */}
             {domainWarning && (
-              <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
                 <div className="flex items-start gap-2.5">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                   <span className="leading-relaxed">{domainWarning}</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleClose}
-                  className="w-full rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-amber-700"
-                >
-                  Anladım, Kapat
-                </button>
               </div>
             )}
 
             {/* Actions */}
-            {!success && (
+            {!success && domainWarning ? (
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+                >
+                  İptal
+                </button>
+                <button
+                  type="button"
+                  onClick={reset}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-500/25 transition-all hover:from-blue-700 hover:to-indigo-700 active:scale-95"
+                >
+                  <Upload className="h-4 w-4" />
+                  <span>Başka Bir DB Yükle</span>
+                </button>
+              </div>
+            ) : !success ? (
               <div className="flex gap-3">
                 <button
                   onClick={handleClose}
@@ -285,7 +311,7 @@ export default function DatabaseUploadModal({
                   )}
                 </button>
               </div>
-            )}
+            ) : null}
           </div>
         </div>
       </div>
