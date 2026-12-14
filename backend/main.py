@@ -36,6 +36,7 @@ from fastapi import (
     Query,
     UploadFile,
 )
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 # ---------------------------------------------------------------------------
@@ -448,11 +449,134 @@ def _classify_table_columns(db_path: Path, table_info: dict) -> dict:
     }
 
 
+def _collect_categorical_distinct_values(
+    db_path: Path, schema: list[dict], max_distinct: int = 25
+) -> dict[str, dict[str, list[str]]]:
+    """
+    Her tablodaki kategorik/metin (ve durum/boolean) sütunların veritabanındaki
+    gerçek SELECT DISTINCT değerlerini analiz eder.
+    """
+    distinct_map: dict[str, dict[str, list[str]]] = {}
+    if not db_path.exists() or not schema:
+        return distinct_map
+
+    for table_info in schema:
+        table_name = table_info.get("table", "")
+        if not table_name:
+            continue
+        classified = _classify_table_columns(db_path, table_info)
+        candidate_cols: list[str] = []
+        seen_cols: set[str] = set()
+        for col in classified["text_cols"] + classified["bool_cols"]:
+            if col not in seen_cols:
+                candidate_cols.append(col)
+                seen_cols.add(col)
+
+        qt = _quote_ident(table_name)
+        table_distinct: dict[str, list[str]] = {}
+        for col in candidate_cols:
+            qc = _quote_ident(col)
+            try:
+                _, rows = _run_sql(
+                    db_path,
+                    f"SELECT DISTINCT CAST({qc} AS TEXT) FROM {qt} "
+                    f"WHERE {qc} IS NOT NULL AND TRIM(CAST({qc} AS TEXT)) != '' "
+                    f"ORDER BY 1 LIMIT {max_distinct + 1}",
+                )
+                vals = [str(r[0]) for r in rows if r and r[0] is not None]
+                if 1 <= len(vals) <= max_distinct:
+                    table_distinct[col] = vals
+            except sqlite3.Error:
+                continue
+
+        if table_distinct:
+            distinct_map[table_name] = table_distinct
+
+    return distinct_map
+
+
+def _format_distinct_values_context(
+    distinct_map: dict[str, dict[str, list[str]]]
+) -> str:
+    """SELECT DISTINCT analiz sonucunu LLM prompt'u için okunabilir bağlam metnine çevirir."""
+    if not distinct_map:
+        return ""
+    lines = ["Veritabanındaki Kategorik/Metin Sütunların Gerçek Değerleri (SELECT DISTINCT):"]
+    for table_name, cols in distinct_map.items():
+        for col_name, vals in cols.items():
+            formatted_vals = ", ".join(repr(v) for v in vals)
+            lines.append(f"- {table_name}.{col_name}: [{formatted_vals}]")
+    return "\n".join(lines)
+
+
+def _validate_quick_suggestion_consistency(
+    sql: str,
+    label: str,
+    description: str,
+    distinct_map: dict[str, dict[str, list[str]]],
+) -> bool:
+    """
+    Hızlı sorgu başlığı/açıklaması ile üretilen SQL filtre mantığının birebir örtüşmesini doğrular.
+    Örn: 'Bekleyen Siparişler' başlığı için `Durum != 'İptal'` gibi teslim edilenleri de getiren
+    negatif filtre tuzaklarını ve veritabanında geçmeyen uydurma kategori değerlerini reddeder.
+    """
+    text_tr = f"{label} {description}".lower()
+    sql_upper = sql.upper()
+
+    # 1. Pozitif durum isteyen başlıklarda negatif filtre (!=, <>, NOT IN) tuzağını engelle
+    positive_state_keywords = (
+        "bekleyen", "beklemede", "hazırlanan", "hazirlanan", "kargoda",
+        "teslim edilen", "teslim", "onaylı", "onayli", "iptal edilen",
+        "tamamlanan", "pending", "shipped", "delivered", "cancelled",
+    )
+    exclusion_keywords = (
+        "hariç", "haric", "dışında", "disinda", "olmayan", "olmadan", "edilmeyen",
+    )
+    asks_positive_state = any(kw in text_tr for kw in positive_state_keywords)
+    asks_exclusion = any(kw in text_tr for kw in exclusion_keywords)
+    if asks_positive_state and not asks_exclusion:
+        if "!=" in sql or "<>" in sql or " NOT IN " in sql_upper:
+            return False
+
+    # 2. Kategorik sütunlar için SQL'deki '=' veya 'IN (...)' sabit değerlerinin gerçekte var olduğunu doğrula
+    col_valid_values: dict[str, set[str]] = {}
+    for cols in distinct_map.values():
+        for col_name, vals in cols.items():
+            col_valid_values.setdefault(col_name.lower(), set()).update(v.lower() for v in vals)
+
+    if col_valid_values:
+        # col = 'val' veya t.col = 'val'
+        eq_matches = re.findall(
+            r'(?:\b\w+\.)?"?([A-Za-z_ğüşıöçĞÜŞİÖÇ0-9]+)"?\s*=\s*\'([^\']*)\'',
+            sql,
+        )
+        for col_raw, val_raw in eq_matches:
+            valid = col_valid_values.get(col_raw.lower())
+            if valid is not None and val_raw.lower() not in valid:
+                return False
+
+        # col IN ('v1', 'v2')
+        in_matches = re.findall(
+            r'(?:\b\w+\.)?"?([A-Za-z_ğüşıöçĞÜŞİÖÇ0-9]+)"?\s+IN\s*\(([^)]+)\)',
+            sql,
+            flags=re.IGNORECASE,
+        )
+        for col_raw, list_body in in_matches:
+            valid = col_valid_values.get(col_raw.lower())
+            if valid is not None:
+                literals = re.findall(r"'([^']*)'", list_body)
+                if literals and any(lit.lower() not in valid for lit in literals):
+                    return False
+
+    return True
+
+
 def _build_deterministic_quick_suggestions(db_path: Path, schema: list[dict]) -> list[dict]:
     """Herhangi bir SQLite şeması için kategorize, SQLite üzerinde doğrulanmış hızlı sorgular üretir."""
     if not schema or not db_path.exists():
         return []
 
+    distinct_map = _collect_categorical_distinct_values(db_path, schema)
     table_names = {t.get("table", "") for t in schema}
     candidates: list[dict] = []
 
@@ -754,7 +878,9 @@ def _build_deterministic_quick_suggestions(db_path: Path, schema: list[dict]) ->
         sql = item.get("sql", "").strip()
         if sql in seen_sql:
             continue
-        if _validate_quick_suggestion_sql(db_path, sql):
+        if _validate_quick_suggestion_sql(db_path, sql) and _validate_quick_suggestion_consistency(
+            sql, item.get("label", ""), item.get("description", ""), distinct_map
+        ):
             seen_sql.add(sql)
             validated.append(item)
         if len(validated) >= 5:
@@ -772,6 +898,9 @@ def _generate_quick_suggestions(db_path: Path, schema: list[dict]) -> list[dict]
     if not schema or not db_path.exists():
         return []
 
+    distinct_map = _collect_categorical_distinct_values(db_path, schema)
+    distinct_context = _format_distinct_values_context(distinct_map)
+
     validated: list[dict] = []
     seen_sql: set[str] = set()
 
@@ -779,10 +908,11 @@ def _generate_quick_suggestions(db_path: Path, schema: list[dict]) -> list[dict]
         try:
             client = _get_gemini_client()
             schema_text = _schema_to_text(schema)
+            distinct_block = f"\n\n{distinct_context}" if distinct_context else ""
             prompt = (
-                "Sen bir iş zekası (BI) ve SQLite uzmanısın. Aşağıdaki veritabanı şeması için "
+                "Sen bir iş zekası (BI) ve SQLite uzmanısın. Aşağıdaki veritabanı şeması ve gerçek sütun değerleri için "
                 "farklı analiz kategorilerinde 5 adet hızlı sorgu kartı ve her biri için çalışır SQLite SELECT sorgusu üret.\n\n"
-                f"Şema:\n{schema_text}\n\n"
+                f"Şema:\n{schema_text}{distinct_block}\n\n"
                 "Kurallar:\n"
                 "- Sadece geçerli bir JSON dizisi (array) döndür, markdown veya açıklama yazma.\n"
                 "- Her eleman şu alanlara sahip olmalı: "
@@ -792,6 +922,10 @@ def _generate_quick_suggestions(db_path: Path, schema: list[dict]) -> list[dict]
                 "\"color\" (sırayla: blue, emerald, violet, amber, rose), "
                 "\"sql\" (yalnızca SELECT ile başlayan geçerli SQLite sorgusu, LIMIT ekle).\n"
                 "- Tablo ve sütun adlarını şemadaki birebir adlarıyla (gerekirse çift tırnak içinde) kullan.\n"
+                "- Kategorik/metin sütunlarında filtreleme yaparken YALNIZCA yukarıdaki SELECT DISTINCT listesindeki gerçek değerleri kullan; asla veritabanında geçmeyen değer uydurma.\n"
+                "- Kartın 'label' ve 'description' alanı ile 'sql' sorgusunun filtre/iş mantığı BİREBİR aynı olmalıdır. "
+                "Örneğin başlık 'Bekleyen Siparişler' diyorsa gerçekte bekleyen/hazırlanan değerleri (ör. IN ('Bekliyor', 'Hazırlanıyor')) filtrele; "
+                "asla 'Durum != İptal' gibi teslim edilen kayıtları da getiren yanlış negatif filtreler yazma.\n"
                 "- Sorgular mutlaka veritabanındaki mevcut verilerden en az 1 satır sonuç döndürmelidir; "
                 "rastgele tarih aralığı veya veri aralığı dışında kalan sabit eşik değerler (WHERE ... < ... gibi) kullanma."
             )
@@ -806,9 +940,12 @@ def _generate_quick_suggestions(db_path: Path, schema: list[dict]) -> list[dict]
                         continue
                     sql = str(item.get("sql") or "").strip()
                     label = str(item.get("label") or "").strip()
+                    description = str(item.get("description") or label).strip()
                     if not sql or not label or sql in seen_sql:
                         continue
                     if not _validate_quick_suggestion_sql(db_path, sql):
+                        continue
+                    if not _validate_quick_suggestion_consistency(sql, label, description, distinct_map):
                         continue
                     color = str(item.get("color") or _QUICK_COLORS[idx % len(_QUICK_COLORS)]).lower()
                     if color not in _QUICK_COLORS:
@@ -819,7 +956,7 @@ def _generate_quick_suggestions(db_path: Path, schema: list[dict]) -> list[dict]
                         "category": str(item.get("category") or "Genel Özet"),
                         "icon": str(item.get("icon") or "📊"),
                         "label": label,
-                        "description": str(item.get("description") or label),
+                        "description": description,
                         "color": color,
                         "sql": sql,
                     })
@@ -1410,6 +1547,7 @@ async def upload_db(
     file: UploadFile = File(...),
     label: Optional[str] = Form(default=None),
     auto_restore: bool = Form(default=False),
+    display_filename: Optional[str] = Form(default=None),
     authorization: Optional[str] = Header(default=None),
 ):
     # Auth
@@ -1418,8 +1556,9 @@ async def upload_db(
     if user is None:
         raise HTTPException(status_code=401, detail="Geçersiz veya süresi dolmuş oturum.")
 
-    original_filename = (file.filename or "").strip()
-    ext = Path(original_filename).suffix.lower()
+    uploaded_filename = (file.filename or "").strip()
+    original_filename = (display_filename or uploaded_filename).strip()
+    ext = Path(uploaded_filename).suffix.lower()
 
     if ext not in _ALLOWED_EXTS:
         raise HTTPException(
@@ -1674,6 +1813,22 @@ async def get_schema(db_id: str, user: dict = Depends(_require_user)):
     db_path   = DATA_DIR / user["id"] / db_record["saved_as"]
     schema    = _read_schema(db_path)
     return {"db_id": db_id, "schema": schema}
+
+
+@app.get("/api/db/{db_id}/download")
+@app.get("/api/databases/{db_id}/download")
+async def download_db(db_id: str, user: dict = Depends(_require_user)):
+    """Dönüştürülmüş SQLite (.db) dosyasını istemci IndexedDB senkronizasyonu için döndürür."""
+    db_record = _find_db_record(user, db_id)
+    db_path   = DATA_DIR / user["id"] / db_record["saved_as"]
+    if not db_path.exists():
+        raise HTTPException(status_code=404, detail="Veritabanı dosyası sunucuda bulunamadı.")
+    download_name = f"{Path(db_record.get('filename') or 'database').stem}.db"
+    return FileResponse(
+        path=str(db_path),
+        media_type="application/x-sqlite3",
+        filename=download_name,
+    )
 
 
 # ===========================================================================

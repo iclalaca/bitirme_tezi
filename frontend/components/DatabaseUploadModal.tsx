@@ -14,7 +14,7 @@ import {
   HardDrive,
 } from "lucide-react";
 import clsx from "clsx";
-import { apiUploadDb, ApiDatabase } from "@/lib/api";
+import { apiUploadDb, apiDownloadDbBlob, ApiDatabase } from "@/lib/api";
 import { useAuth } from "@/lib/authContext";
 import { saveDbBackup, unmarkDbDeleted } from "@/lib/dbBackupStore";
 
@@ -112,14 +112,28 @@ export default function DatabaseUploadModal({
       }
       if (user?.id) {
         unmarkDbDeleted(user.id, db.filename);
+        const isAlreadySqlite = /\.(db|sqlite)$/i.test(file.name);
+        let backupBlob: Blob = file;
+        let isSqlite = isAlreadySqlite;
+        if (!isAlreadySqlite) {
+          try {
+            backupBlob = await apiDownloadDbBlob(db.id);
+            isSqlite = true;
+          } catch {
+            // İndirme başarısız olursa orijinal dosyayı yedekle
+            backupBlob = file;
+            isSqlite = false;
+          }
+        }
         await saveDbBackup({
           userId: user.id,
           dbId: db.id,
           filename: db.filename,
           label: db.label,
-          mimeType: file.type || "application/octet-stream",
-          blob: file,
+          mimeType: isSqlite ? "application/x-sqlite3" : file.type || "application/octet-stream",
+          blob: backupBlob,
           uploadedAt: db.uploaded_at,
+          isSqlite,
         });
       }
       setSuccess(true);

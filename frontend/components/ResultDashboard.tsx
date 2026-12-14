@@ -337,7 +337,7 @@ export default function ResultDashboard({
                 style={{
                   border: "1px solid #e2e8f0",
                   borderRadius: "8px",
-                  padding: "10px 12px",
+                  padding: "6px 10px",
                   background: "#ffffff",
                 }}
               >
@@ -349,7 +349,7 @@ export default function ResultDashboard({
                   valueKey={result.valueKey}
                   valueLabel={result.valueLabel}
                   fixedWidth={640}
-                  fixedHeight={220}
+                  fixedHeight={195}
                 />
               </div>
             </div>

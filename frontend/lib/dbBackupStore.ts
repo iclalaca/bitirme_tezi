@@ -17,6 +17,7 @@ export interface StoredDbBackup {
   mimeType: string;
   blob: Blob;
   uploadedAt: string;
+  isSqlite?: boolean;
 }
 
 function openBackupDb(): Promise<IDBDatabase> {

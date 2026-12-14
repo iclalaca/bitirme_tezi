@@ -138,18 +138,34 @@ export async function apiMe(): Promise<MeResponse> {
 export async function apiUploadDb(
   file: File,
   label: string,
-  options?: { autoRestore?: boolean }
+  options?: { autoRestore?: boolean; displayFilename?: string }
 ): Promise<ApiDatabase> {
   const form = new FormData();
   form.append("file", file);
-  form.append("label", label || file.name.replace(".db", ""));
+  form.append("label", label || file.name.replace(/\.(db|sqlite|sql|xlsx|xls|csv)$/i, ""));
   if (options?.autoRestore) {
     form.append("auto_restore", "true");
+  }
+  if (options?.displayFilename) {
+    form.append("display_filename", options.displayFilename);
   }
   return apiFetch<ApiDatabase>("/api/db/upload", {
     method: "POST",
     body: form,
   });
+}
+
+export async function apiDownloadDbBlob(dbId: string): Promise<Blob> {
+  const token = getToken();
+  const headers: Record<string, string> = {};
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  const res = await fetch(`${API_BASE}/api/db/${encodeURIComponent(dbId)}/download`, {
+    headers,
+  });
+  if (!res.ok) {
+    throw new Error("Veritabanı dosyası indirilemedi.");
+  }
+  return res.blob();
 }
 
 export async function apiListDbs(): Promise<ApiDatabase[]> {
