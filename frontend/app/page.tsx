@@ -10,7 +10,15 @@ import HistoryPanel, { HistoryEntry } from "@/components/HistoryPanel";
 import AuthPage from "@/components/AuthPage";
 import { MockResponse } from "@/lib/mockData";
 import { apiDbToSource, getDatabaseById, DatabaseSource } from "@/lib/databases";
-import { loadDatabaseId, saveDatabaseId, clearDatabaseId, loadHistory, saveHistory, clearHistory } from "@/lib/session";
+import { loadDatabaseId, saveDatabaseId, clearDatabaseId } from "@/lib/session";
+import {
+  loadHistoryFromStore,
+  saveHistoryToStore,
+  deleteHistoryEntryFromStore,
+  clearHistoryFromStore,
+  sortHistoryEntries,
+  isSameHistoryEntry,
+} from "@/lib/historyStore";
 import { useAuth } from "@/lib/authContext";
 import {
   apiQuery,
@@ -407,29 +415,36 @@ export default function HomePage() {
     [selectDatabaseOnly, resetToHome]
   );
 
-  // Kullanıcı değişince geçmişi backend'den yükle ve localStorage'daki tam verilerle birleştir
+  // Kullanıcı değişince geçmişi yerel kalıcı depodan (IndexedDB/localStorage) ve backend'den yükleyip birleştir
   useEffect(() => {
     if (!user) { setHistory([]); return; }
-    const cached = loadHistory(user.id);
-    if (cached.length > 0) {
-      setHistory(cached);
-    }
-    apiGetHistory()
-      .then((entries) => {
-        // Backend girişlerini HistoryEntry formatına dönüştür; localStorage'da tam veri varsa koru
-        const converted: HistoryEntry[] = entries.map((e: ApiHistoryEntry) => {
-          const cachedMatch = cached.find(
-            (c) =>
-              (c.id === e.id || (c.query === e.query && c.databaseId === e.db_id)) &&
-              c.result?.rows?.length > 0
-          );
+    let active = true;
+    setActiveHistoryId(null);
+
+    (async () => {
+      const localEntries = await loadHistoryFromStore(user.id);
+      if (!active) return;
+      if (localEntries.length > 0) {
+        setHistory(localEntries);
+      }
+
+      try {
+        const entries = await apiGetHistory();
+        if (!active) return;
+
+        const matchedLocalIds = new Set<string>();
+        const fromBackend: HistoryEntry[] = entries.map((e: ApiHistoryEntry) => {
+          const cachedMatch = localEntries.find((c) => isSameHistoryEntry(c, e));
           if (cachedMatch) {
-            return {
-              ...cachedMatch,
-              id: e.id,
-              databaseName: e.db_filename || cachedMatch.databaseName,
-              timestamp: new Date(e.created_at),
-            };
+            matchedLocalIds.add(cachedMatch.id);
+            if (cachedMatch.result?.rows?.length > 0) {
+              return {
+                ...cachedMatch,
+                id: e.id,
+                databaseName: e.db_filename || cachedMatch.databaseName,
+                timestamp: new Date(e.created_at),
+              };
+            }
           }
           return {
             id: e.id,
@@ -455,14 +470,22 @@ export default function HomePage() {
             timestamp: new Date(e.created_at),
           };
         });
-        setHistory(converted);
-        saveHistory(user.id, converted);
-      })
-      .catch(() => {
-        // Backend erişilemiyorsa localStorage'a düş
-        setHistory(cached);
-      });
-    setActiveHistoryId(null);
+
+        // Backend'de olmayan (ör. deploy/push/restart sonrası sunucudan silinmiş) yerel kayıtları ASLA silme
+        const localOnly = localEntries.filter((c) => !matchedLocalIds.has(c.id));
+        const merged = sortHistoryEntries([...fromBackend, ...localOnly]);
+
+        setHistory(merged);
+        await saveHistoryToStore(user.id, merged);
+      } catch {
+        // Backend erişilemiyorsa yerel kalıcı depoyu koru
+        if (active) setHistory(localEntries);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
   }, [user]);
 
   const genId = () => `h-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -486,7 +509,7 @@ export default function HomePage() {
       };
       setHistory((prev) => {
         const updated = [entry, ...prev];
-        saveHistory(user.id, updated);
+        void saveHistoryToStore(user.id, updated);
         return updated;
       });
       setActiveHistoryId(entry.id);
@@ -593,7 +616,7 @@ export default function HomePage() {
               const updated = prev.map((item) =>
                 item.id === entry.id ? { ...item, result: trimmedForStorage } : item
               );
-              saveHistory(user.id, updated);
+              void saveHistoryToStore(user.id, updated);
               return updated;
             });
           }
@@ -608,10 +631,13 @@ export default function HomePage() {
     setHistory((prev) => {
       const updated = prev.filter((item) => item.id !== entry.id);
       if (user) {
-        saveHistory(user.id, updated);
+        void saveHistoryToStore(user.id, updated);
       }
       return updated;
     });
+    if (user) {
+      void deleteHistoryEntryFromStore(user.id, entry.id);
+    }
     if (activeHistoryId === entry.id) {
       setActiveHistoryId(null);
       activeHistoryIdRef.current = null;
@@ -625,7 +651,7 @@ export default function HomePage() {
     setActiveHistoryId(null);
     activeHistoryIdRef.current = null;
     if (user) {
-      clearHistory(user.id);
+      void clearHistoryFromStore(user.id);
     }
     // Backend'deki geçmişi de temizle (hata olursa sessizce geç)
     apiClearHistory().catch(() => {});
@@ -645,7 +671,7 @@ export default function HomePage() {
           return !matches;
         });
         if (user) {
-          saveHistory(user.id, updated);
+          void saveHistoryToStore(user.id, updated);
         }
         return updated;
       });

@@ -181,6 +181,7 @@ export async function apiDeleteDb(filename: string, dbId?: string): Promise<void
 // ── Query API ─────────────────────────────────────────────────────
 
 export interface ApiQueryResponse {
+  history_id?: string;
   sql: string;
   /** Sütun adları — backend ["col1","col2"] formatında döndürür */
   columns: string[];
@@ -231,12 +232,14 @@ export async function apiGetHistory(): Promise<ApiHistoryEntry[]> {
 }
 
 export interface ApiHistoryPostBody {
+  id?: string;
   query: string;
   db_id: string;
   db_filename: string;
   sql?: string;
   summary?: string;
   row_count?: number;
+  created_at?: string;
 }
 
 export async function apiPostHistory(

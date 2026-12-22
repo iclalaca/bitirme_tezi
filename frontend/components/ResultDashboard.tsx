@@ -3,7 +3,7 @@
 
 import React, { useState, useRef, useCallback } from "react";
 import { MockResponse } from "@/lib/mockData";
-import DataTable from "./DataTable";
+import DataTable, { formatCell } from "./DataTable";
 import AnalyticsChart from "./AnalyticsChart";
 import { formatSQL } from "@/lib/formatSql";
 import {
@@ -52,7 +52,7 @@ function buildTablePreview(result: MockResponse): string {
   const dataRows = result.rows.slice(0, 5).map((row) =>
     result.columns
       .slice(0, 4)
-      .map((c) => String(row[c.key] ?? ""))
+      .map((c) => formatCell(row[c.key], c.type))
       .join(" | ")
   );
   return [header, sep, ...dataRows].join("\n");
@@ -371,7 +371,7 @@ export default function ResultDashboard({
                   {result.rows.map((row, ri) => (
                     <tr key={ri}>
                       {result.columns.map((c) => (
-                        <td key={c.key}>{String(row[c.key] ?? "")}</td>
+                        <td key={c.key}>{formatCell(row[c.key], c.type)}</td>
                       ))}
                     </tr>
                   ))}

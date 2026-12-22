@@ -1772,11 +1772,15 @@ def _delete_user_database(
         save_auth(data)
 
         # İlişkili sorgu geçmişi kayıtlarını temizle (cascade delete)
+        deleted_filenames_lower = {
+            f.strip().lower() for f in deleted_filenames if f
+        }
         history = _load_history(user_id)
         filtered_history = [
             entry for entry in history
             if entry.get("db_id") not in deleted_ids
             and entry.get("db_filename") not in deleted_filenames
+            and (entry.get("db_filename") or "").strip().lower() not in deleted_filenames_lower
         ]
         if len(filtered_history) != len(history):
             _save_history(user_id, filtered_history)

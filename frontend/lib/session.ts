@@ -85,34 +85,58 @@ export function clearHistory(userId: string) {
  * sorgu geçmişini sunucudan çeker, UI ve localStorage ile eşitler.
  */
 export async function syncHistoryWithBackend(userId: string): Promise<HistoryEntry[]> {
+  const cached = loadHistory(userId);
   try {
     const entries = await apiGetHistory();
-    const converted: HistoryEntry[] = entries.map((e: ApiHistoryEntry) => ({
-      id: e.id,
-      query: e.query,
-      mockId: e.db_id,
-      databaseId: e.db_id,
-      databaseName: e.db_filename,
-      result: {
+    const matchedIds = new Set<string>();
+    const fromBackend: HistoryEntry[] = entries.map((e: ApiHistoryEntry) => {
+      const cachedMatch = cached.find(
+        (c) =>
+          c.id === e.id ||
+          (c.query === e.query && c.databaseId === e.db_id)
+      );
+      if (cachedMatch) {
+        matchedIds.add(cachedMatch.id);
+        if (cachedMatch.result?.rows?.length > 0) {
+          return {
+            ...cachedMatch,
+            id: e.id,
+            databaseName: e.db_filename || cachedMatch.databaseName,
+            timestamp: new Date(e.created_at),
+          };
+        }
+      }
+      return {
         id: e.id,
-        sql: e.sql ?? "",
-        executionTimeMs: 0,
-        summary: e.summary || e.query || "Geçmiş Sorgu",
-        insight: e.summary ?? "",
-        columns: [],
-        rows: [],
-        chartData: [],
-        chartTitle: "",
-        chartType: "bar" as const,
-        xAxisKey: "",
-        valueKey: "",
-      },
-      timestamp: new Date(e.created_at),
-    }));
-    saveHistory(userId, converted);
-    return converted;
+        query: e.query,
+        mockId: e.db_id,
+        databaseId: e.db_id,
+        databaseName: e.db_filename,
+        result: {
+          id: e.id,
+          sql: e.sql ?? "",
+          executionTimeMs: 0,
+          summary: e.summary || e.query || "Geçmiş Sorgu",
+          insight: e.summary ?? "",
+          columns: [],
+          rows: [],
+          chartData: [],
+          chartTitle: "",
+          chartType: "bar" as const,
+          xAxisKey: "",
+          valueKey: "",
+        },
+        timestamp: new Date(e.created_at),
+      };
+    });
+    const localOnly = cached.filter((c) => !matchedIds.has(c.id));
+    const merged = [...fromBackend, ...localOnly].sort(
+      (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+    );
+    saveHistory(userId, merged);
+    return merged;
   } catch {
-    return loadHistory(userId);
+    return cached;
   }
 }
 
@@ -121,5 +145,4 @@ export async function syncHistoryWithBackend(userId: string): Promise<HistoryEnt
 export function purgeUserSession(userId: string) {
   if (typeof window === "undefined") return;
   localStorage.removeItem(KEYS.dbId(userId));
-  localStorage.removeItem(KEYS.history(userId));
 }

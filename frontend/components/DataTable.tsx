@@ -27,17 +27,75 @@ interface DataTableProps {
   rows: Record<string, string | number>[];
 }
 
-const formatCell = (value: string | number, type: QueryColumn["type"]) => {
+function parseFiniteNumber(value: string | number | null | undefined): number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function roundToTwo(num: number): number {
+  return Math.round((num + Number.EPSILON) * 100) / 100;
+}
+
+export const formatCell = (
+  value: string | number | null | undefined,
+  type: QueryColumn["type"] = "text"
+): string => {
   if (value === null || value === undefined) return "—";
+  if (typeof value === "number" && !Number.isFinite(value)) return "—";
+
   switch (type) {
-    case "currency":
-      return `₺${Number(value).toLocaleString("tr-TR", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
-    case "percent":
-      return `%${Number(value).toFixed(2)}`;
-    case "number":
-      return Number(value).toLocaleString("tr-TR");
-    default:
+    case "currency": {
+      const n = parseFiniteNumber(value);
+      if (n === null) return String(value);
+      return `₺${roundToTwo(n).toLocaleString("tr-TR", {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+      })}`;
+    }
+    case "percent": {
+      const n = parseFiniteNumber(value);
+      if (n === null) return String(value);
+      return `%${roundToTwo(n).toLocaleString("tr-TR", {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+      })}`;
+    }
+    case "number": {
+      const n = parseFiniteNumber(value);
+      if (n === null) return String(value);
+      return roundToTwo(n).toLocaleString("tr-TR", {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+      });
+    }
+    default: {
+      if (typeof value === "number") {
+        if (Number.isInteger(value)) return String(value);
+        return roundToTwo(value).toLocaleString("tr-TR", {
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 2,
+        });
+      }
+      if (typeof value === "string" && /^-?\d+\.\d+$/.test(value.trim())) {
+        const n = Number(value.trim());
+        if (Number.isFinite(n)) {
+          return roundToTwo(n).toLocaleString("tr-TR", {
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 2,
+          });
+        }
+      }
       return String(value);
+    }
   }
 };
 
